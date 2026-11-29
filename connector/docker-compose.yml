@@ -1,0 +1,47 @@
+version: "3.9"
+
+# Vantage AI Customer-Hosted Connector
+# ======================================
+# 1. Copy .env.example to .env and fill in the values.
+# 2. Run: docker compose up -d
+# 3. Check logs: docker compose logs -f connector
+
+services:
+  connector:
+    build: .
+    image: vantage-connector:latest
+    container_name: vantage-connector
+    restart: unless-stopped
+
+    # Credentials and config — NEVER commit your .env to source control
+    env_file:
+      - .env
+
+    # Persist connector UUID + credential across restarts
+    volumes:
+      - connector-data:/data
+
+    # Health check port (internal only — do NOT expose externally)
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    # Security hardening
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+    # Network: outbound-only. No inbound database ports needed.
+    # The connector reaches your database via its hostname/IP.
+    # network_mode: host   # uncomment if DB is on the host machine
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  connector-data:
+    driver: local

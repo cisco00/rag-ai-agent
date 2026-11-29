@@ -38,6 +38,7 @@ import {
   FolderOpen,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -157,6 +158,7 @@ export function Sidebar({
     { id: 'audit',            label: 'Audit Trail',      icon: ClipboardList, hide: !isOrgAdmin },
     { id: 'sso',              label: 'SSO / SAML',       icon: KeyRound,      hide: !isOrgAdmin },
     { id: 'cloud-storage',    label: 'Cloud Storage',    icon: CloudUpload,   hide: !isOrgAdmin },
+    { id: 'hosted-connector', label: 'DB Connector',     icon: Plug,          hide: !isOrgAdmin },
     { id: 'reports',          label: 'Reports',          icon: FileText, disabled: !isConfigured, hide: !hasPerm('VIEW_REPORTS') },
     { id: 'scheduled',        label: 'Scheduled',        icon: Calendar, disabled: !isConfigured, hide: !isOrgAdmin },
     { id: 'billing',          label: 'Usage & Billing',  icon: Activity,      hide: !isOrgAdmin },
