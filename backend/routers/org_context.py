@@ -86,18 +86,30 @@ async def check_connectivity(org=Depends(get_current_org)):
     llm      = False
     err      = None
 
-    async with httpx.AsyncClient(timeout=4.0) as client:
-        # Internet probe — Cloudflare DNS-over-HTTPS; tiny, no auth needed
-        try:
-            r = await client.head("https://1.1.1.1", follow_redirects=True)
-            internet = r.status_code < 600
-        except Exception as exc:
-            err = str(exc)
+    # Multiple fallback URLs — raw IPs are blocked by many ISPs/firewalls, so
+    # we try several reliable FQDN probes and stop at the first success.
+    _INTERNET_PROBES = [
+        "https://one.one.one.one",          # Cloudflare DNS (FQDN, not raw IP)
+        "https://www.google.com",
+        "https://www.cloudflare.com",
+        "https://connectivitycheck.gstatic.com/generate_204",
+    ]
+
+    async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as client:
+        # Internet probe — try each URL until one succeeds
+        for _url in _INTERNET_PROBES:
+            try:
+                r = await client.head(_url)
+                if r.status_code < 600:
+                    internet = True
+                    break
+            except Exception as exc:
+                err = str(exc)
 
         # LLM provider probe
         if internet:
             try:
-                r2 = await client.head(llm_host, follow_redirects=True)
+                r2 = await client.head(llm_host)
                 llm = r2.status_code < 600
             except Exception as exc:
                 llm = False
