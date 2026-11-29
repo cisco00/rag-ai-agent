@@ -696,9 +696,61 @@ def register_individual(email: str, password: str,
                     text("SELECT id FROM users WHERE email=:e"), {"e": email}
                 ).scalar()
 
+    # ── Create a personal organisation so the user gets a real API key ──────────
+    # Individual users need an org_id so that get_current_org() (which requires
+    # X-API-KEY) can authenticate their requests (file upload, DB connect,
+    # integrations, etc.).  We create a lightweight "personal" org whose name
+    # is unique per user (using the user_id as a suffix guarantees no collisions).
+    personal_api_key = secrets.token_urlsafe(32)
+    org_name = f"{name}'s Personal Workspace"
+    with admin_engine.connect() as conn:
+        with conn.begin():
+            dialect = admin_engine.dialect.name
+            # Insert the organization
+            if dialect == "postgresql":
+                org_row = conn.execute(text("""
+                    INSERT INTO organizations (name, email, api_key, created_at)
+                    VALUES (:name, :email, :api_key, :now)
+                    RETURNING id
+                """), {"name": org_name, "email": email,
+                       "api_key": personal_api_key, "now": now})
+                org_id = org_row.scalar()
+            else:
+                # SQLite — no RETURNING support in older versions
+                try:
+                    conn.execute(text("""
+                        INSERT INTO organizations (name, email, api_key, created_at)
+                        VALUES (:name, :email, :api_key, :now)
+                    """), {"name": org_name, "email": email,
+                           "api_key": personal_api_key, "now": now})
+                except Exception:
+                    # Name collision safety: append user_id
+                    org_name = f"{name}'s Personal Workspace ({user_id})"
+                    conn.execute(text("""
+                        INSERT INTO organizations (name, email, api_key, created_at)
+                        VALUES (:name, :email, :api_key, :now)
+                    """), {"name": org_name, "email": email,
+                           "api_key": personal_api_key, "now": now})
+                org_id = conn.execute(
+                    text("SELECT id FROM organizations WHERE api_key=:k"),
+                    {"k": personal_api_key},
+                ).scalar()
+
+            # Bind the user to this org
+            conn.execute(
+                text("UPDATE users SET org_id=:oid WHERE id=:uid"),
+                {"oid": org_id, "uid": user_id},
+            )
+            # Add owner membership
+            conn.execute(text("""
+                INSERT OR IGNORE INTO org_memberships
+                    (org_id, user_id, role, status, created_at, updated_at)
+                VALUES (:oid, :uid, 'owner', 'active', :now, :now)
+            """), {"oid": org_id, "uid": user_id, "now": now})
+
     # Create personal workspace
     ws_id = create_personal_workspace(user_id, name)
-    log_activity(user_id, None, "Individual Registration", {"email": email})
+    log_activity(user_id, org_id, "Individual Registration", {"email": email})
 
     return login_user(email=email, password=password)
 
@@ -1153,6 +1205,61 @@ def login_user(email: str, password: str, org_id: Optional[int] = None) -> dict:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
     effective_org_id = user.get("org_id")
+
+    # ── Back-fill: individual users who registered before the personal-org fix ──
+    # If this user has no org_id, create one now so they get a real API key.
+    # This runs at most once per user (subsequent logins find the org already set).
+    if not effective_org_id:
+        try:
+            _now = datetime.now(timezone.utc).isoformat()
+            _uname = user.get("display_name") or email.split("@")[0]
+            _api_key_new = secrets.token_urlsafe(32)
+            _org_name = f"{_uname}'s Personal Workspace"
+            with admin_engine.connect() as conn:
+                with conn.begin():
+                    _dialect = admin_engine.dialect.name
+                    if _dialect == "postgresql":
+                        _org_row = conn.execute(text("""
+                            INSERT INTO organizations (name, email, api_key, created_at)
+                            VALUES (:name, :email, :api_key, :now)
+                            RETURNING id
+                        """), {"name": _org_name, "email": email,
+                               "api_key": _api_key_new, "now": _now})
+                        effective_org_id = _org_row.scalar()
+                    else:
+                        try:
+                            conn.execute(text("""
+                                INSERT INTO organizations (name, email, api_key, created_at)
+                                VALUES (:name, :email, :api_key, :now)
+                            """), {"name": _org_name, "email": email,
+                                   "api_key": _api_key_new, "now": _now})
+                        except Exception:
+                            _org_name = f"{_uname}'s Personal Workspace ({user['id']})"
+                            conn.execute(text("""
+                                INSERT INTO organizations (name, email, api_key, created_at)
+                                VALUES (:name, :email, :api_key, :now)
+                            """), {"name": _org_name, "email": email,
+                                   "api_key": _api_key_new, "now": _now})
+                        effective_org_id = conn.execute(
+                            text("SELECT id FROM organizations WHERE api_key=:k"),
+                            {"k": _api_key_new},
+                        ).scalar()
+                    conn.execute(
+                        text("UPDATE users SET org_id=:oid WHERE id=:uid"),
+                        {"oid": effective_org_id, "uid": user["id"]},
+                    )
+                    conn.execute(text("""
+                        INSERT OR IGNORE INTO org_memberships
+                            (org_id, user_id, role, status, created_at, updated_at)
+                        VALUES (:oid, :uid, 'owner', 'active', :now, :now)
+                    """), {"oid": effective_org_id, "uid": user["id"], "now": _now})
+            logger.info(
+                f"Back-filled personal org for individual user",
+                extra={"user_id": user["id"], "org_id": effective_org_id},
+            )
+        except Exception as _bf_exc:
+            logger.warning(f"Could not back-fill personal org for user {user['id']}: {_bf_exc}")
+
     api_key = None
     if effective_org_id:
         with admin_engine.connect() as conn:
