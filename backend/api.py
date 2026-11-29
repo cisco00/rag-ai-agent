@@ -68,6 +68,7 @@ from routers import cross_analysis as cross_analysis_router
 from routers import notifications as notifications_router
 from routers import stream_sources as stream_sources_router
 from routers import workspaces as workspaces_router
+from routers import connectors as connectors_router
 
 load_dotenv()
 
@@ -102,6 +103,8 @@ async def lifespan(app: FastAPI):
     ensure_sso_tables()
     ensure_cloud_storage_tables()
     ensure_usage_tables()
+    from connector_manager import ensure_connector_tables
+    ensure_connector_tables()
 
     # ── Alert evaluation via APScheduler ─────────────────────────────────────
     _ALERT_EVAL_TIMEOUT_S = int(ALERT_CHECK_INTERVAL_MINUTES * 60 * 0.8)
@@ -582,6 +585,7 @@ app.include_router(cross_analysis_router.router,                     tags=["Cros
 app.include_router(notifications_router.router,                      tags=["Notifications"])
 app.include_router(stream_sources_router.router, prefix="/stream-sources", tags=["Stream Sources"])
 app.include_router(workspaces_router.router,     prefix="/workspaces",     tags=["Workspaces"])
+app.include_router(connectors_router.router,    prefix="/connectors",     tags=["Customer-Hosted Connector"])
 
 
 @app.get("/")
