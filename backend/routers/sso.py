@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 import sso
 from auth import get_current_user, get_user_by_email_global, _make_access_token, _make_refresh_token
-from dependencies import get_current_org, require_permission
+from dependencies import get_current_org, require_permission, require_org_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -216,7 +216,7 @@ class SSOConfigUpdate(BaseModel):
 @router.get("/sso/config")
 async def get_sso_config(
     org=Depends(get_current_org),
-    _=Depends(require_permission("MANAGE_ORG")),
+    _admin: dict = Depends(require_org_admin()),
 ):
     config = sso.get_config(org.id)
     if not config:
@@ -239,7 +239,7 @@ async def get_sso_config(
 async def update_sso_config(
     payload: SSOConfigUpdate,
     org=Depends(get_current_org),
-    _=Depends(require_permission("MANAGE_ORG")),
+    _admin: dict = Depends(require_org_admin()),
 ):
     fields = payload.model_dump(exclude_none=True)
     if "is_enabled" in fields:
@@ -259,7 +259,7 @@ async def update_sso_config(
 @router.post("/sso/test")
 async def test_sso_config(
     org=Depends(get_current_org),
-    _=Depends(require_permission("MANAGE_ORG")),
+    _admin: dict = Depends(require_org_admin()),
 ):
     """Return a checklist of what's configured and what's missing."""
     config = sso.get_config(org.id) or {}

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from models import update_branding
-from dependencies import get_current_org, require_permission
+from dependencies import get_current_org, require_permission, require_org_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -20,14 +20,20 @@ from schemas import BrandingRequest
 # ── Routes ──
 
 @router.get("/branding")
-async def get_branding(org=Depends(get_current_org)):
-    """Return the branding configuration for the authenticated organization."""
+async def get_branding(
+    org=Depends(get_current_org),
+    _admin: dict = Depends(require_org_admin()),
+):
+    """Return the branding configuration for the authenticated organization. Admin only."""
     return org.get_branding()
 
 @router.put("/branding")
-async def save_branding(request: BrandingRequest, org=Depends(get_current_org),
-                        user=Depends(require_permission("MANAGE_ORG"))):
-    """Save branding configuration for the authenticated organization."""
+async def save_branding(
+    request: BrandingRequest,
+    org=Depends(get_current_org),
+    _admin: dict = Depends(require_org_admin()),
+):
+    """Save branding configuration for the authenticated organization. Admin only."""
     try:
         current = org.get_branding()
         updated = {
@@ -43,8 +49,11 @@ async def save_branding(request: BrandingRequest, org=Depends(get_current_org),
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/logo")
-async def upload_logo(file: UploadFile = File(...), org=Depends(get_current_org),
-                      user=Depends(require_permission("MANAGE_ORG"))):
+async def upload_logo(
+    file: UploadFile = File(...),
+    org=Depends(get_current_org),
+    _admin: dict = Depends(require_org_admin()),
+):
     """Upload a logo file for the organization and return its static URL."""
     try:
         # Determine and validate the file extension

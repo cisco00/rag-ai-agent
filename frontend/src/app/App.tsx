@@ -109,6 +109,16 @@ export default function App() {
     } catch { return null; }
   });
 
+  /**
+   * True only for organisation admins (owner/admin role AND org_id set).
+   * Individual accounts (org_id = null) and employees must NOT see the
+   * ten org-admin-only views — they get <AccessDenied> instead (spec §5).
+   */
+  const isOrgAdmin = !!(
+    user?.org_id &&
+    ['owner', 'admin'].includes(user?.role ?? '')
+  );
+
   const [isConfigured, setIsConfigured] = useState(false);
   const [unseenCount, setUnseenCount] = useState(0);
   const [unseenAlertCount, setUnseenAlertCount] = useState(0);
@@ -515,7 +525,11 @@ export default function App() {
             />
           )}
           {currentView === 'reports' && <Reports apiKey={apiKey!} />}
-          {currentView === 'scheduled' && (!desktop || !license || license.hasFeature('scheduled_reports') ? <ScheduledReports apiKey={apiKey!} /> : <FeatureLockedMessage feature="Scheduled Reports" />)}
+          {currentView === 'scheduled' && (
+            isOrgAdmin
+              ? (!desktop || !license || license.hasFeature('scheduled_reports') ? <ScheduledReports apiKey={apiKey!} /> : <FeatureLockedMessage feature="Scheduled Reports" />)
+              : <AccessDenied view="Scheduled Reports" onNavigate={setCurrentView} />
+          )}
           {currentView === 'transform' && (!desktop || !license || license.hasFeature('data_transformations')
             ? <DataTransformation apiKey={apiKey!} initialJoin={joinToTransform} />
             : <FeatureLockedMessage feature="Data Transformations" />)}
@@ -560,17 +574,20 @@ export default function App() {
               onNavigate={(view) => setCurrentView(view as any)}
             />
           )}
-          {currentView === 'admin' && (!desktop || !license || license.hasFeature('admin_panel') ? <AdminPanel /> : <FeatureLockedMessage feature="Admin Panel" />)}
+          {currentView === 'admin' && (
+            isOrgAdmin || user?.is_superuser
+              ? (!desktop || !license || license.hasFeature('admin_panel') ? <AdminPanel /> : <FeatureLockedMessage feature="Admin Panel" />)
+              : <AccessDenied view="Admin Console" onNavigate={setCurrentView} />
+          )}
           {currentView === 'branding' && (
-            <BrandingSettings onBrandingChange={(b) => setBranding(b)} />
+            isOrgAdmin
+              ? <BrandingSettings onBrandingChange={(b) => setBranding(b)} />
+              : <AccessDenied view="Branding" onNavigate={setCurrentView} />
           )}
           {currentView === 'settings' && (
-            <AuthPage
-              onLoginSuccess={() => { }}
-              existingKey={apiKey}
-              isSettingsMode={true}
-              user={user}
-            />
+            isOrgAdmin
+              ? <AuthPage onLoginSuccess={() => {}} existingKey={apiKey} isSettingsMode={true} user={user} />
+              : <AccessDenied view="Invite Members" onNavigate={setCurrentView} />
           )}
           {currentView === 'setup' && (
             <SetupWizard
@@ -587,24 +604,42 @@ export default function App() {
           )}
           {currentView === 'catalog' && <DataCatalog onNavigate={(view) => setCurrentView(view as any)} />}
           {currentView === 'permissions' && <DataPermissions />}
-          {currentView === 'audit' && <AuditTrail />}
-          {currentView === 'sso' && <SSOConfig />}
+          {currentView === 'audit' && (
+            isOrgAdmin
+              ? <AuditTrail />
+              : <AccessDenied view="Audit Trail" onNavigate={setCurrentView} />
+          )}
+          {currentView === 'sso' && (
+            isOrgAdmin
+              ? <SSOConfig />
+              : <AccessDenied view="SSO / SAML" onNavigate={setCurrentView} />
+          )}
           {currentView === 'cloud-storage' && (
-            <div className="p-8 max-w-3xl mx-auto">
-              <CloudStorageSettings />
-            </div>
+            isOrgAdmin
+              ? <div className="p-8 max-w-3xl mx-auto"><CloudStorageSettings /></div>
+              : <AccessDenied view="Cloud Storage" onNavigate={setCurrentView} />
           )}
           {currentView === 'integrations' && (!desktop || !license || license.hasFeature('integrations') ? <Integrations /> : <FeatureLockedMessage feature="Integrations" />)}
-          {currentView === 'billing' && <UsageAnalytics />}
+          {currentView === 'billing' && (
+            isOrgAdmin
+              ? <UsageAnalytics />
+              : <AccessDenied view="Usage & Billing" onNavigate={setCurrentView} />
+          )}
           {currentView === 'quality' && <DataQualityMonitor apiKey={apiKey!} />}
           {currentView === 'notebook' && (
             <Suspense fallback={<div className="flex-1 flex items-center justify-center"><Loader2 className="size-8 animate-spin text-indigo-400" /></div>}>
               <NotebookView apiKey={apiKey!} />
             </Suspense>
           )}
-          {currentView === 'data-access' && <DataAccessManager />}
+          {currentView === 'data-access' && (
+            isOrgAdmin
+              ? <DataAccessManager />
+              : <AccessDenied view="Access Requests" onNavigate={setCurrentView} />
+          )}
           {currentView === 'business-profile' && (
-            <BusinessProfileSetup inline onSaved={() => {}} />
+            isOrgAdmin
+              ? <BusinessProfileSetup inline onSaved={() => {}} />
+              : <AccessDenied view="Business Profile" onNavigate={setCurrentView} />
           )}
           {currentView === 'api-keys' && <ApiKeyManager />}
         </main>
@@ -620,6 +655,36 @@ export default function App() {
             window.location.reload();
           }}
         />
+      )}
+    </div>
+  );
+}
+
+// ── Access Denied — shown when an employee tries to reach an admin-only view ──
+
+function AccessDenied({ view, onNavigate }: { view: string; onNavigate?: (v: string) => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center h-full min-h-[60vh] gap-6 p-8 text-center">
+      <div className="size-20 rounded-full bg-red-50 flex items-center justify-center">
+        <svg className="size-10 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <path strokeLinecap="round" strokeLinejoin="round"
+            d="M16.5 10.5V7.125a4.5 4.5 0 10-9 0V10.5M4.5 10.5h15M4.5 10.5a2.25 2.25 0 00-2.25 2.25v7.5A2.25 2.25 0 004.5 22.5h15a2.25 2.25 0 002.25-2.25v-7.5a2.25 2.25 0 00-2.25-2.25" />
+        </svg>
+      </div>
+      <div>
+        <h2 className="text-xl font-semibold text-slate-800 mb-2">Access Restricted</h2>
+        <p className="text-slate-500 max-w-sm">
+          <strong>{view}</strong> is only available to organisation administrators.
+          Contact your administrator if you need access.
+        </p>
+      </div>
+      {onNavigate && (
+        <button
+          onClick={() => onNavigate('dashboard')}
+          className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+        >
+          Go to Dashboard
+        </button>
       )}
     </div>
   );

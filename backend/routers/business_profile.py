@@ -31,7 +31,7 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import Session
 
 from auth import get_current_user
-from dependencies import get_current_org
+from dependencies import get_current_org, require_org_admin
 from models import admin_engine
 
 logger = logging.getLogger(__name__)
@@ -119,7 +119,7 @@ def _completeness(data: dict) -> int:
 @router.get("/business-profile")
 async def get_profile(
     org=Depends(get_current_org),
-    user=Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
     _ensure_table(admin_engine)
     with Session(admin_engine) as db:
@@ -140,7 +140,7 @@ async def get_profile(
 async def upsert_profile(
     body: ProfileUpsert,
     org=Depends(get_current_org),
-    user=Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
     _ensure_table(admin_engine)
     with Session(admin_engine) as db:
@@ -177,7 +177,7 @@ async def upsert_profile(
 @router.delete("/business-profile", status_code=204)
 async def clear_profile(
     org=Depends(get_current_org),
-    user=Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
     _ensure_table(admin_engine)
     with Session(admin_engine) as db:

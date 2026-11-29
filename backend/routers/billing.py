@@ -18,7 +18,7 @@ from typing import Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException
 
 from auth import get_current_user
-from dependencies import get_current_org, require_permission
+from dependencies import get_current_org, require_permission, require_org_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -31,7 +31,10 @@ async def ping_billing():
 
 
 @router.get("/usage")
-async def get_org_usage(org=Depends(get_current_org), user=Depends(require_permission("MANAGE_ORG"))):
+async def get_org_usage(
+    org=Depends(get_current_org),
+    _admin: dict = Depends(require_org_admin()),
+):
     """
     Return token usage and cost data for the organization.
 

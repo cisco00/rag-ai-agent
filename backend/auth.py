@@ -856,6 +856,29 @@ def create_org_with_admin(user_id: int, org_name: str, domain: str) -> dict:
     }
 
 
+# ─── Session Revocation ───────────────────────────────────────────────────────
+
+def revoke_user_tokens(user_id: int) -> int:
+    """
+    Delete every refresh token for *user_id*, forcing immediate re-authentication.
+
+    Called after admin transfer so the outgoing admin's existing sessions
+    can no longer be used to issue new access tokens.  Any in-flight access
+    token will continue to work until its natural TTL expires (up to
+    ACCESS_TOKEN_TTL minutes), but it cannot be silently renewed — the
+    next token-refresh attempt will return 401 and trigger a logout.
+
+    Returns the number of rows deleted (0 if the user had no active tokens).
+    """
+    with admin_engine.connect() as conn:
+        with conn.begin():
+            result = conn.execute(
+                text("DELETE FROM refresh_tokens WHERE user_id = :uid"),
+                {"uid": user_id},
+            )
+            return result.rowcount
+
+
 # ─── Admin Transfer ───────────────────────────────────────────────────────────
 
 def transfer_admin(org_id: int, current_admin_id: int, new_admin_email: str) -> dict:
@@ -932,8 +955,17 @@ def transfer_admin(org_id: int, current_admin_id: int, new_admin_email: str) -> 
             except Exception:
                 pass
 
+    # Invalidate old admin's sessions immediately so they cannot continue
+    # acting as administrator using an existing refresh token (spec §7).
+    revoked = revoke_user_tokens(current_admin_id)
+    logger.info(
+        "[Auth] Admin transfer org=%s: revoked %d refresh token(s) for outgoing admin %s",
+        org_id, revoked, current_admin_id,
+    )
+
     log_activity(current_admin_id, org_id, "Admin Transfer",
-                 {"from": current["email"], "to": new_admin_email})
+                 {"from": current["email"], "to": new_admin_email,
+                  "tokens_revoked": revoked})
 
     return {"success": True, "new_admin": new_admin_email}
 

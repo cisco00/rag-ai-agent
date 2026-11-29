@@ -13,7 +13,7 @@ from typing import Optional
 import logging
 
 import auth as auth_module
-from dependencies import limiter
+from dependencies import limiter, require_org_admin
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -216,8 +216,11 @@ async def create_org(
 # ── Org member management ──────────────────────────────────────────────────────
 
 @router.get("/org/members")
-async def list_org_members(user: dict = Depends(auth_module.get_current_user)):
-    """List all members of the user's current organisation."""
+async def list_org_members(
+    _admin: dict = Depends(require_org_admin()),
+    user: dict = Depends(auth_module.get_current_user),
+):
+    """List all members of the user's current organisation. Admin only."""
     org_id = user.get("org_id")
     if not org_id:
         raise HTTPException(status_code=400, detail="You are not part of an organisation.")
@@ -234,17 +237,16 @@ async def list_org_members(user: dict = Depends(auth_module.get_current_user)):
 async def invite_org_member(
     request: Request,
     body: OrgInviteRequest,
+    _admin: dict = Depends(require_org_admin()),
     user: dict = Depends(auth_module.get_current_user),
 ):
     """
     Invite an employee to the org.
-    Only the org admin may send invitations.
+    Only the org admin (owner or admin role) may send invitations.
     """
     org_id = user.get("org_id")
     if not org_id:
         raise HTTPException(status_code=400, detail="You are not part of an organisation.")
-    if user.get("role") not in ("owner", "admin"):
-        raise HTTPException(status_code=403, detail="Only the organisation admin can invite members.")
 
     # Role must be employee (not admin — can't invite admins)
     if body.role not in ("employee", "analyst", "viewer"):
@@ -279,6 +281,7 @@ async def invite_org_member(
 @router.post("/org/transfer-admin")
 async def transfer_admin(
     body: TransferAdminRequest,
+    _admin: dict = Depends(require_org_admin()),
     user: dict = Depends(auth_module.get_current_user),
 ):
     """
@@ -319,6 +322,7 @@ async def transfer_admin(
 @router.delete("/org/members/{email}")
 async def remove_org_member(
     email: str,
+    _admin: dict = Depends(require_org_admin()),
     user: dict = Depends(auth_module.get_current_user),
 ):
     """Remove an employee from the org. Admin only."""

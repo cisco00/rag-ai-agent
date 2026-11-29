@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
 from pydantic import BaseModel, Field
 
 from auth import get_current_user
-from dependencies import get_current_org
+from dependencies import get_current_org, require_org_admin
 from cloud_storage import (
     get_storage_config,
     upsert_storage_config,
@@ -75,9 +75,9 @@ def _mask(cfg: dict) -> dict:
 @router.get("/config")
 async def get_config(
     org: dict = Depends(get_current_org),
-    user: dict = Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
-    """Return current cloud storage config (secret masked)."""
+    """Return current cloud storage config (secret masked). Admin only."""
     cfg = get_storage_config(org["id"])
     if not cfg:
         return {"configured": False}
@@ -88,9 +88,9 @@ async def get_config(
 async def save_config(
     body: StorageConfigIn,
     org: dict = Depends(get_current_org),
-    user: dict = Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
-    """Create or update cloud storage config for this org."""
+    """Create or update cloud storage config for this org. Admin only."""
     cfg = upsert_storage_config(org["id"], body.model_dump())
     return {"ok": True, "config": _mask(cfg)}
 
@@ -98,9 +98,9 @@ async def save_config(
 @router.delete("/config")
 async def remove_config(
     org: dict = Depends(get_current_org),
-    user: dict = Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
-    """Remove cloud storage config."""
+    """Remove cloud storage config. Admin only."""
     deleted = delete_storage_config(org["id"])
     if not deleted:
         raise HTTPException(status_code=404, detail="No cloud storage config found.")
@@ -111,7 +111,7 @@ async def remove_config(
 async def test_config(
     body: Optional[StorageConfigIn] = None,
     org: dict = Depends(get_current_org),
-    user: dict = Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
     """
     Test cloud storage connectivity.
@@ -221,7 +221,7 @@ async def export_to_cloud(
 async def get_export_log(
     limit: int = 50,
     org: dict  = Depends(get_current_org),
-    user: dict = Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
-    """Return recent cloud export history for this org."""
+    """Return recent cloud export history for this org. Admin only."""
     return {"exports": list_export_log(org["id"], limit=limit)}

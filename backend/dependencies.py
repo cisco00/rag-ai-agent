@@ -147,8 +147,16 @@ REFRESH_TOKEN_TTL = int(os.getenv("REFRESH_TOKEN_TTL_DAYS",   "30"))
 ROLES: tuple[str, ...] = (
     "owner", "admin", "business_owner", "product_manager",
     "operation_manager", "analyst", "sales_team", "marketing_team", "viewer",
+    "employee",          # invited org users — restricted to non-admin features
 )
 ROLE_RANK: dict[str, int] = {r: i for i, r in enumerate(ROLES)}
+
+# ── Org admin gate ────────────────────────────────────────────────────────────
+# Roles that carry full organization administration privileges.
+# "owner"  — the user who created / first registered the org.
+# "admin"  — promoted via transfer_admin().
+# Individual accounts (org_id = None, role = "owner") are outside this gate.
+ORG_ADMIN_ROLES: frozenset = frozenset({"owner", "admin"})
 
 # Permission groups (SET of roles that may perform those actions)
 _P: dict[str, frozenset] = {
@@ -208,5 +216,58 @@ def require_permission(permission: str):
                 status_code=403,
                 detail=f"Your role '{user['role']}' does not have permission to {label}."
             )
+        return user
+    return _dep
+
+
+def require_org_admin():
+    """
+    Factory dependency — use as: ``Depends(require_org_admin())``
+
+    Guards the ten organization-administration-only features:
+      Business Profile, Access Requests, Audit Trail, SSO/SAML,
+      Cloud Storage, Scheduled Reports, Usage & Billing, Branding,
+      Invite Members, Admin Console.
+
+    Rules (spec §4):
+    1. User must be authenticated (401 if not — handled by get_current_user).
+    2. User must belong to an organisation (403 for individual accounts).
+    3. User's role must be in ORG_ADMIN_ROLES — {"owner", "admin"} (403 otherwise).
+    4. Unauthorized attempts are written to the audit log and returned as 403.
+
+    Individual accounts (org_id=None, role="owner") are correctly rejected
+    because rule 2 fires before rule 3.
+    """
+    from auth import get_current_user as _gcu
+    async def _dep(user: dict = Depends(_gcu)):
+        org_id = user.get("org_id")
+
+        # Rule 2 — must be an org member
+        if not org_id:
+            raise HTTPException(
+                status_code=403,
+                detail="This feature is only available to organisation administrators.",
+            )
+
+        # Rule 3 — must hold an admin role
+        if user.get("role") not in ORG_ADMIN_ROLES:
+            # Audit the unauthorized attempt (best-effort — never raise here)
+            try:
+                from auth import log_activity
+                log_activity(
+                    user.get("id"), org_id,
+                    "Unauthorized Admin Access Attempt",
+                    {"role": user.get("role"), "email": user.get("email")},
+                )
+            except Exception:
+                pass
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Organisation administrator access required. "
+                    "Contact your administrator if you need access to this feature."
+                ),
+            )
+
         return user
     return _dep

@@ -118,6 +118,16 @@ export function Sidebar({
     return false;
   };
 
+  /**
+   * True only for organisation admins (owner who created the org, or a user
+   * promoted via admin transfer).  Individual accounts (org_id = null) and
+   * employees are NOT org admins and must NOT see the ten admin-only features.
+   */
+  const isOrgAdmin = !!(
+    user?.org_id &&
+    ['owner', 'admin'].includes(user?.role ?? '')
+  );
+
   const dataManagerItems = [
     { id: 'management', label: 'Data Manager', icon: Box, disabled: !isConfigured, hide: !hasPerm('WRITE_DATA') && !hasPerm('MUTATE_TABLES') },
     { id: 'transform', label: 'AI Transform', icon: Wand2, disabled: !isConfigured, hide: !hasPerm('MUTATE_TABLES') },
@@ -141,17 +151,18 @@ export function Sidebar({
   const adminItems = [
     { id: 'security', label: 'Security & 2FA', icon: ShieldCheck },
     { id: 'api-keys', label: 'API Keys', icon: KeyRound, hide: true }, // accessible via /api-keys directly; hidden from nav
-    { id: 'business-profile', label: 'Business Profile', icon: Lightbulb, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'data-access', label: 'Access Requests', icon: Lock, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'audit', label: 'Audit Trail', icon: ClipboardList, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'sso', label: 'SSO / SAML', icon: KeyRound, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'cloud-storage', label: 'Cloud Storage', icon: CloudUpload, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'reports', label: 'Reports', icon: FileText, disabled: !isConfigured, hide: !hasPerm('VIEW_REPORTS') },
-    { id: 'scheduled', label: 'Scheduled', icon: Calendar, disabled: !isConfigured, hide: !hasPerm('VIEW_REPORTS') },
-    { id: 'billing', label: 'Usage & Billing', icon: Activity, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'branding', label: 'Branding', icon: Settings, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'settings', label: 'Invite Members', icon: UserPlus, hide: !hasPerm('MANAGE_USERS') || !user?.org_id },
-    { id: 'admin', label: 'Admin Console', icon: Shield, hide: !user?.is_superuser, badge: updateAvailable ? '!' : undefined },
+    // ── Org admin-only features (spec §3) ──────────────────────────────────
+    { id: 'business-profile', label: 'Business Profile', icon: Lightbulb, hide: !isOrgAdmin },
+    { id: 'data-access',      label: 'Access Requests',  icon: Lock,          hide: !isOrgAdmin },
+    { id: 'audit',            label: 'Audit Trail',      icon: ClipboardList, hide: !isOrgAdmin },
+    { id: 'sso',              label: 'SSO / SAML',       icon: KeyRound,      hide: !isOrgAdmin },
+    { id: 'cloud-storage',    label: 'Cloud Storage',    icon: CloudUpload,   hide: !isOrgAdmin },
+    { id: 'reports',          label: 'Reports',          icon: FileText, disabled: !isConfigured, hide: !hasPerm('VIEW_REPORTS') },
+    { id: 'scheduled',        label: 'Scheduled',        icon: Calendar, disabled: !isConfigured, hide: !isOrgAdmin },
+    { id: 'billing',          label: 'Usage & Billing',  icon: Activity,      hide: !isOrgAdmin },
+    { id: 'branding',         label: 'Branding',         icon: Settings,      hide: !isOrgAdmin },
+    { id: 'settings',         label: 'Invite Members',   icon: UserPlus,      hide: !isOrgAdmin },
+    { id: 'admin', label: 'Admin Console', icon: Shield, hide: !isOrgAdmin && !user?.is_superuser, badge: updateAvailable ? '!' : undefined },
   ].filter(item => !item.hide);
 
   // Shared nav button — works in both expanded and collapsed modes

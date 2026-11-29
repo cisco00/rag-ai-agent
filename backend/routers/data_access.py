@@ -22,7 +22,7 @@ from sqlalchemy import Column, Integer, String, Text, DateTime, Index
 from sqlalchemy.ext.declarative import declarative_base
 
 from auth import get_current_user
-from dependencies import get_current_org
+from dependencies import get_current_org, require_org_admin
 from models import get_db, admin_engine
 
 logger = logging.getLogger(__name__)
@@ -145,15 +145,10 @@ async def create_request(
 async def list_requests(
     status: Optional[str] = None,
     org=Depends(get_current_org),
-    user=Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
     """Admin: list all requests for this org, optionally filtered by status."""
     _ensure_table(admin_engine)
-    # Only org admins / superusers should see all requests
-    role = getattr(user, "role", "viewer")
-    if role not in ("admin", "business_owner", "superuser") and not getattr(user, "is_superuser", False):
-        raise HTTPException(403, "Admins only")
-
     with get_db() as db:
         q = db.query(DataAccessRequest).filter(DataAccessRequest.org_id == org.id)
         if status:
@@ -187,14 +182,10 @@ async def list_my_requests(
 async def approve_request(
     request_id: int,
     org=Depends(get_current_org),
-    user=Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
     """Admin approves the request and triggers a table snapshot."""
     _ensure_table(admin_engine)
-    role = getattr(user, "role", "viewer")
-    if role not in ("admin", "business_owner", "superuser") and not getattr(user, "is_superuser", False):
-        raise HTTPException(403, "Admins only")
-
     with get_db() as db:
         req = db.query(DataAccessRequest).filter(
             DataAccessRequest.id == request_id,
@@ -206,7 +197,7 @@ async def approve_request(
             raise HTTPException(409, f"Request is already {req.status}")
 
         req.status      = "approved"
-        req.resolved_by = getattr(user, "id", None)
+        req.resolved_by = _admin.get("id")
         req.resolved_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(req)
@@ -225,14 +216,10 @@ async def decline_request(
     request_id: int,
     body: DeclineBody = DeclineBody(),
     org=Depends(get_current_org),
-    user=Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
     """Admin declines the request with an optional reason."""
     _ensure_table(admin_engine)
-    role = getattr(user, "role", "viewer")
-    if role not in ("admin", "business_owner", "superuser") and not getattr(user, "is_superuser", False):
-        raise HTTPException(403, "Admins only")
-
     with get_db() as db:
         req = db.query(DataAccessRequest).filter(
             DataAccessRequest.id == request_id,
@@ -245,7 +232,7 @@ async def decline_request(
 
         req.status         = "declined"
         req.decline_reason = body.reason
-        req.resolved_by    = getattr(user, "id", None)
+        req.resolved_by    = _admin.get("id")
         req.resolved_at    = datetime.now(timezone.utc)
         db.commit()
         db.refresh(req)
@@ -258,13 +245,10 @@ async def decline_request(
 async def delete_request(
     request_id: int,
     org=Depends(get_current_org),
-    user=Depends(get_current_user),
+    _admin: dict = Depends(require_org_admin()),
 ):
     """Admin hard-deletes a request record."""
     _ensure_table(admin_engine)
-    role = getattr(user, "role", "viewer")
-    if role not in ("admin", "business_owner", "superuser") and not getattr(user, "is_superuser", False):
-        raise HTTPException(403, "Admins only")
 
     with get_db() as db:
         req = db.query(DataAccessRequest).filter(

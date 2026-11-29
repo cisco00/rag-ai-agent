@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query
 
 import audit_log as al
 from auth import get_current_user
-from dependencies import get_current_org, require_permission
+from dependencies import get_current_org, require_permission, require_org_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -32,7 +32,7 @@ async def list_audit_logs(
     status: Optional[str] = Query(None),
     table_name: Optional[str] = Query(None),
     org=Depends(get_current_org),
-    _=Depends(require_permission("MANAGE_ORG")),
+    _admin: dict = Depends(require_org_admin()),
 ):
     return al.get_audit_logs(
         org_id=org.id,
@@ -48,7 +48,7 @@ async def list_audit_logs(
 async def get_audit_log(
     log_id: int,
     org=Depends(get_current_org),
-    _=Depends(require_permission("MANAGE_ORG")),
+    _admin: dict = Depends(require_org_admin()),
 ):
     from models import admin_engine
     from sqlalchemy import text
@@ -76,7 +76,7 @@ async def get_audit_log(
 @router.get("/audit/lineage")
 async def list_lineage(
     org=Depends(get_current_org),
-    _=Depends(require_permission("MANAGE_ORG")),
+    _admin: dict = Depends(require_org_admin()),
 ):
     return al.get_lineage(org.id)
 
@@ -85,7 +85,7 @@ async def list_lineage(
 async def get_lineage_for_table(
     table_name: str,
     org=Depends(get_current_org),
-    _=Depends(require_permission("MANAGE_ORG")),
+    _admin: dict = Depends(require_org_admin()),
 ):
     record = al.get_table_lineage(org.id, table_name)
     if not record:
@@ -98,7 +98,7 @@ async def get_lineage_for_table(
 @router.get("/audit/stats")
 async def audit_stats(
     org=Depends(get_current_org),
-    _=Depends(require_permission("MANAGE_ORG")),
+    _admin: dict = Depends(require_org_admin()),
 ):
     """
     Quick summary numbers for the audit dashboard:
