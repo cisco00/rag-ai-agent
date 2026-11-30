@@ -47,6 +47,7 @@ import { ShareModal } from './ShareModal';
 import { ExportModal } from './ExportModal';
 import { SaveTemplateModal } from './SaveTemplateModal';
 import { DataAccessModal } from './DataAccessModal';
+import { SqlEditor } from './SqlEditor';
 
 // ── CSV / Excel download helpers ──────────────────────────────────────────────
 
@@ -1518,13 +1519,13 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
               </button>
             </div>
             <div className="p-5 space-y-3">
-              <textarea
+              <SqlEditor
                 value={editableSql}
-                onChange={e => setEditableSql(e.target.value)}
-                spellCheck={false}
-                rows={10}
-                className="w-full bg-gray-900 text-green-300 rounded-xl p-4 text-xs md:text-sm font-mono resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                disabled={sqlRunning}
+                onChange={v => !sqlRunning && setEditableSql(v)}
+                onRun={runCorrectedSql}
+                height="260px"
+                placeholder="SELECT …"
+                darkMode={true}
               />
               <div className="flex items-center justify-between">
                 <button

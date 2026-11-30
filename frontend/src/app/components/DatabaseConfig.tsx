@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Database, CheckCircle, AlertCircle, Loader2, Table, Plus, Eye, MessageSquare, Server } from 'lucide-react';
 import { api } from '../../lib/api';
 import { ConnectorSetup } from './ConnectorSetup';
+import { DatabaseExplorer } from './DatabaseExplorer';
 
 interface DatabaseConfigProps {
   apiKey: string;
@@ -186,96 +187,17 @@ export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps
     }
   };
 
-  if (status === 'success' && configMode === 'configured') {
-    return (
-      <div className="p-4 md:p-8 max-w-6xl mx-auto">
-        <div className="bg-white rounded-xl border border-gray-200 p-6 md:p-12 text-center max-w-2xl mx-auto flex flex-col items-center">
-          <div className="flex items-center justify-center size-20 bg-blue-100 rounded-full mb-6 text-blue-600">
-            <Database className="size-10" />
-          </div>
-          <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2 md:mb-3">Database Connected</h2>
-          <p className="text-sm md:text-base text-gray-600 mb-6 md:mb-8 max-w-md">
-            Your organization is currently connected to the following database. You're ready to start analyzing data.
-          </p>
-          
-          <div className="bg-gray-50 p-4 rounded-lg w-full mb-8 border border-gray-100 font-mono text-sm text-gray-700 truncate text-left break-all">
-            <span className="font-semibold text-gray-500 mr-2 uppercase text-xs">Connection String</span><br/>
-            {currentConnection || '••••••••'}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-4 w-full justify-center">
-            {onNavigate && (
-              <>
-                <button
-                  onClick={() => onNavigate('dashboard')}
-                  className="px-6 py-3 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors"
-                >
-                  View Dashboard
-                </button>
-                <button
-                  onClick={() => onNavigate('query')}
-                  className="px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
-                >
-                  <MessageSquare className="size-5" />
-                  Start Querying
-                </button>
-              </>
-            )}
-          </div>
-          
-          <div className="mt-8 pt-6 border-t border-gray-100 w-full">
-            <button 
-              onClick={() => {
-                setConfigMode('existing');
-                setStatus('idle');
-                setDbConfig({...dbConfig, password: '', db_name: ''}); 
-              }}
-              className="text-sm text-gray-500 hover:text-blue-600 underline"
-            >
-              Connect to a different database
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (status === 'success') {
     return (
-      <div className="p-4 md:p-8 max-w-6xl mx-auto">
-        <div className="bg-white rounded-xl border border-gray-200 p-6 md:p-12 mt-4 md:mt-12 text-center max-w-2xl mx-auto flex flex-col items-center">
-          <div className="flex items-center justify-center size-16 md:size-20 bg-green-100 rounded-full mb-4 md:mb-6 text-green-600">
-            <CheckCircle className="size-8 md:size-10" />
-          </div>
-          <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2 md:mb-3">Database Ready!</h2>
-          <p className="text-sm md:text-base text-gray-600 mb-6 md:mb-8 max-w-md">
-            Your database connection has been successfully configured. You're all set to start querying and analyzing your data.
-          </p>
-          
-          <div className="bg-gray-50 p-4 rounded-lg w-full mb-8 border border-gray-100 font-mono text-sm text-gray-700 truncate text-left break-all">
-            <span className="font-semibold text-gray-500 mr-2 uppercase text-xs">Connection String</span><br/>
-            {currentConnection || '••••••••'}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-4 w-full justify-center">
-            {onNavigate && (
-              <>
-                <button
-                  onClick={() => onNavigate('dashboard')}
-                  className="px-6 py-3 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors"
-                >
-                  View Dashboard
-                </button>
-                <button
-                  onClick={() => onNavigate('query')}
-                  className="px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
-                >
-                  <MessageSquare className="size-5" />
-                  Start Querying
-                </button>
-              </>
-            )}
-          </div>
+      <div>
+        <DatabaseExplorer onNavigate={onNavigate ?? (() => {})} />
+        <div className="pb-6 text-center">
+          <button
+            onClick={() => { setConfigMode('existing'); setStatus('idle'); setDbConfig({...dbConfig, password: '', db_name: ''}); }}
+            className="text-sm text-gray-400 hover:text-blue-600 underline"
+          >
+            Connect to a different database
+          </button>
         </div>
       </div>
     );

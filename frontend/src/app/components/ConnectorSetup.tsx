@@ -16,7 +16,8 @@
  * when isOrgAdmin is true in App.tsx).
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { SqlEditor } from './SqlEditor';
 import { api } from '../../lib/api';
 import {
   Server,
@@ -1015,13 +1016,25 @@ interface QueryResult {
 }
 
 function QueryTab({ connector }: { connector: Connector }) {
-  const [mode, setMode]       = useState<QueryMode>('sql');
-  const [sql, setSql]         = useState('SELECT * FROM <table_name> LIMIT 100;');
+  const [mode, setMode]         = useState<QueryMode>('sql');
+  const [sql, setSql]           = useState('SELECT * FROM <table_name> LIMIT 100;');
   const [question, setQuestion] = useState('');
-  const [maxRows, setMaxRows] = useState(1000);
-  const [running, setRunning] = useState(false);
-  const [result, setResult]   = useState<QueryResult | null>(null);
-  const [error, setError]     = useState<string | null>(null);
+  const [maxRows, setMaxRows]   = useState(1000);
+  const [running, setRunning]   = useState(false);
+  const [result, setResult]     = useState<QueryResult | null>(null);
+  const [error, setError]       = useState<string | null>(null);
+
+  // Build schema hint for SQL autocomplete from cached schema tab data
+  const sqlSchema = useMemo(() => {
+    const schemaData = (connector as any).cached_schema;
+    if (!schemaData?.tables) return undefined;
+    const tables = Object.keys(schemaData.tables);
+    const columns: Record<string, string[]> = {};
+    for (const [tname, tdef] of Object.entries(schemaData.tables as Record<string, any>)) {
+      columns[tname] = (tdef.columns ?? []).map((c: any) => c.name);
+    }
+    return { tables, columns };
+  }, [connector]);
 
   const runSQL = async () => {
     if (!connector.online) return;
@@ -1097,12 +1110,13 @@ function QueryTab({ connector }: { connector: Connector }) {
             </label>
             <MaxRowsPicker value={maxRows} onChange={setMaxRows} />
           </div>
-          <textarea
+          <SqlEditor
             value={sql}
-            onChange={e => setSql(e.target.value)}
-            rows={6}
-            spellCheck={false}
-            className="w-full bg-gray-900 border border-gray-700 rounded-xl p-3 font-mono text-sm text-gray-300 placeholder-gray-600 focus:outline-none focus:border-blue-500 resize-none"
+            onChange={setSql}
+            onRun={runSQL}
+            schema={sqlSchema}
+            height="160px"
+            placeholder="SELECT * FROM table_name LIMIT 100;"
           />
           <button
             onClick={runSQL}
@@ -1130,7 +1144,7 @@ function QueryTab({ connector }: { connector: Connector }) {
             onChange={e => setQuestion(e.target.value)}
             rows={3}
             placeholder="e.g. Show me last month's top 10 customers by revenue"
-            className="w-full bg-gray-900 border border-gray-700 rounded-xl p-3 text-sm text-gray-300 placeholder-gray-600 focus:outline-none focus:border-purple-500 resize-none"
+            className="w-full bg-gray-900 border border-gray-700 rounded-xl p-3 text-sm text-gray-300 placeholder-gray-600 focus:outline-none focus:border-purple-500 resize-none font-sans"
             onKeyDown={e => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) runNL();
             }}

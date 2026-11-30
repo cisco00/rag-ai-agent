@@ -193,6 +193,177 @@ def clean_dataframe(df):
 
 # ── Routes ──
 
+@router.get("/database/overview")
+async def get_database_overview(org=Depends(get_current_org)):
+    """
+    Return a rich summary of the connected database:
+    name, engine, version, schemas, table/view/column/relationship counts,
+    per-table metadata (column count, estimated rows, has_pk, relationship count).
+
+    Uses SQLAlchemy reflection only — never reads row data.
+    """
+    conn_str = get_org_connection_string(org)
+    if not conn_str:
+        raise HTTPException(status_code=400, detail="No database configured for this organization.")
+
+    def _inspect_sync() -> dict:
+        from sqlalchemy import create_engine, inspect as sa_inspect, text
+        from datetime import timezone
+
+        engine = create_engine(conn_str, pool_pre_ping=True)
+        try:
+            insp = sa_inspect(engine)
+            dialect = engine.dialect.name  # postgresql | mysql | sqlite | mssql
+
+            # ── Server version ──────────────────────────────────────────────
+            server_version = ""
+            try:
+                with engine.connect() as conn:
+                    if dialect == "postgresql":
+                        row = conn.execute(text("SELECT version()")).fetchone()
+                        server_version = row[0].split(" on ")[0] if row else ""
+                    elif dialect == "mysql":
+                        row = conn.execute(text("SELECT VERSION()")).fetchone()
+                        server_version = row[0] if row else ""
+                    elif dialect == "sqlite":
+                        import sqlite3
+                        server_version = f"SQLite {sqlite3.sqlite_version}"
+                    elif dialect == "mssql":
+                        row = conn.execute(text("SELECT @@VERSION")).fetchone()
+                        server_version = str(row[0]).split("\n")[0] if row else ""
+            except Exception:
+                pass
+
+            # ── Schemas & tables ────────────────────────────────────────────
+            try:
+                schema_names = insp.get_schema_names()
+                # Filter out internal schemas
+                schema_names = [s for s in schema_names
+                                if s not in ("information_schema", "pg_catalog", "pg_toast",
+                                             "pg_temp_1", "pg_toast_temp_1", "sys", "INFORMATION_SCHEMA")]
+            except Exception:
+                schema_names = ["default"]
+
+            all_tables: list[dict] = []
+            total_columns = 0
+            total_views = 0
+
+            # Work through default / public schema; also iterate schemas if small
+            scan_schemas = schema_names[:5]  # cap to avoid huge scans
+            seen_tables: set[str] = set()
+
+            for schema in scan_schemas:
+                try:
+                    table_names = insp.get_table_names(schema=schema if schema != "default" else None)
+                except Exception:
+                    table_names = []
+                try:
+                    view_names = insp.get_view_names(schema=schema if schema != "default" else None)
+                except Exception:
+                    view_names = []
+
+                total_views += len(view_names)
+
+                for tname in table_names:
+                    if tname in seen_tables:
+                        continue
+                    seen_tables.add(tname)
+                    try:
+                        cols = insp.get_columns(tname, schema=schema if schema != "default" else None)
+                        pk   = insp.get_pk_constraint(tname, schema=schema if schema != "default" else None)
+                        fks  = insp.get_foreign_keys(tname, schema=schema if schema != "default" else None)
+                    except Exception:
+                        cols, pk, fks = [], {}, []
+
+                    pk_cols = pk.get("constrained_columns", []) if pk else []
+                    col_count = len(cols)
+                    total_columns += col_count
+
+                    all_tables.append({
+                        "name":         tname,
+                        "schema":       schema,
+                        "type":         "table",
+                        "column_count": col_count,
+                        "has_pk":       bool(pk_cols),
+                        "fk_count":     len(fks),
+                        "pk_columns":   pk_cols,
+                    })
+
+            # ── Relationship count (declared FKs) ───────────────────────────
+            total_relationships = sum(t["fk_count"] for t in all_tables)
+            tables_with_rels    = [t for t in all_tables if t["fk_count"] > 0]
+            tables_without_rels = [t for t in all_tables if t["fk_count"] == 0]
+
+            # ── Estimated row counts (best-effort, never scans rows) ────────
+            row_counts: dict[str, int] = {}
+            try:
+                with engine.connect() as conn:
+                    if dialect == "postgresql":
+                        rows = conn.execute(text("""
+                            SELECT relname, reltuples::bigint
+                            FROM pg_class
+                            WHERE relkind = 'r' AND reltuples >= 0
+                        """)).fetchall()
+                        row_counts = {r[0]: r[1] for r in rows}
+                    elif dialect == "mysql":
+                        rows = conn.execute(text("""
+                            SELECT table_name, table_rows
+                            FROM information_schema.tables
+                            WHERE table_schema = DATABASE()
+                        """)).fetchall()
+                        row_counts = {r[0]: r[1] or 0 for r in rows}
+                    elif dialect == "sqlite":
+                        for t in all_tables:
+                            try:
+                                r = conn.execute(text(f'SELECT COUNT(*) FROM "{t["name"]}"')).fetchone()
+                                row_counts[t["name"]] = r[0] if r else 0
+                            except Exception:
+                                pass
+            except Exception:
+                pass
+
+            for t in all_tables:
+                t["estimated_rows"] = row_counts.get(t["name"])
+
+            # ── Top tables by column count ──────────────────────────────────
+            top_by_columns = sorted(all_tables, key=lambda x: x["column_count"], reverse=True)[:10]
+
+            # ── DB name from connection string ──────────────────────────────
+            try:
+                from sqlalchemy.engine import make_url
+                db_name = make_url(conn_str).database or ""
+                db_name = db_name.lstrip("/")
+            except Exception:
+                db_name = ""
+
+            return {
+                "db_name":             db_name,
+                "db_type":             dialect,
+                "server_version":      server_version,
+                "schemas":             schema_names,
+                "schema_count":        len(schema_names),
+                "table_count":         len(all_tables),
+                "view_count":          total_views,
+                "column_count":        total_columns,
+                "relationship_count":  total_relationships,
+                "tables":              all_tables,
+                "top_by_columns":      top_by_columns,
+                "tables_with_rels":    [t["name"] for t in tables_with_rels[:20]],
+                "tables_without_rels": [t["name"] for t in tables_without_rels[:20]],
+                "synced_at":           datetime.now(timezone.utc).isoformat(),
+            }
+        finally:
+            engine.dispose()
+
+    try:
+        return await run_in_threadpool(_inspect_sync)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"database/overview error: {e}")
+        raise HTTPException(status_code=500, detail=f"Schema inspection failed: {e}")
+
+
 @router.get("/database/available")
 async def get_available_databases(org=Depends(get_current_org)):
     """Fetch connection history for the organization."""
