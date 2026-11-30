@@ -130,23 +130,118 @@ ws_manager = ConnectorWSManager()
 
 
 # ── Schema cache ──────────────────────────────────────────────────────────────
+#
+# Schema is stored in `connector_schema_cache` as one row per table.
+# This avoids serialising a giant JSON blob on every discovery cycle and
+# allows partial refreshes (future enhancement) and efficient lookups.
+#
+# Table key format: "<schema>.<table>" or just "<table>" for the default schema.
 
-_schema_cache: dict[int, dict] = {}  # connector_id → schema dict
 
+def cache_schema(connector_id: int, schema_data: dict):
+    """
+    Persist the schema received from the connector daemon into the DB.
 
-def cache_schema(connector_id: int, schema: dict):
-    _schema_cache[connector_id] = {
-        "schema":     schema,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+    The incoming `schema_data` dict must follow the connector's format:
+    {
+        "database_type": str,
+        "tables": { "<key>": { …table meta… }, … },
+        "inferred_relationships": [ … ],
+        "schema_count": int,
+        "table_count": int,
     }
+
+    Each table is stored as a separate row so large schemas (thousands of
+    tables) don't require a single huge JSON serialisation on every write.
+    """
+    now = _now()
+    db_type  = schema_data.get("database_type", "unknown")
+    tables   = schema_data.get("tables", {})
+    inferred = schema_data.get("inferred_relationships", [])
+    meta = json.dumps({
+        "database_type":          db_type,
+        "inferred_relationships": inferred,
+        "schema_count":           schema_data.get("schema_count", 0),
+        "table_count":            schema_data.get("table_count", len(tables)),
+    })
+
+    with _admin_engine.connect() as conn:
+        with conn.begin():
+            # Drop stale rows for this connector
+            conn.execute(text(
+                "DELETE FROM connector_schema_cache WHERE connector_id = :cid"
+            ), {"cid": connector_id})
+
+            # Insert one row per table
+            for table_key, table_def in tables.items():
+                conn.execute(text("""
+                    INSERT INTO connector_schema_cache
+                        (connector_id, table_key, table_data, metadata, updated_at)
+                    VALUES (:cid, :tkey, :tdata, :meta, :now)
+                """), {
+                    "cid":   connector_id,
+                    "tkey":  table_key,
+                    "tdata": json.dumps(table_def),
+                    "meta":  meta,
+                    "now":   now,
+                })
+
+            # Also update the top-level connector row's updated_at timestamp
+            conn.execute(text(
+                "UPDATE hosted_connectors SET updated_at = :now WHERE id = :cid"
+            ), {"now": now, "cid": connector_id})
+
+    logger.debug(f"Schema cached for connector {connector_id}: {len(tables)} tables.")
 
 
 def get_cached_schema(connector_id: int) -> Optional[dict]:
-    return _schema_cache.get(connector_id)
+    """
+    Reconstruct the full schema dict from per-table rows.
+    Returns None if no schema has been cached for this connector.
+    """
+    with _admin_engine.connect() as conn:
+        rows = conn.execute(text("""
+            SELECT table_key, table_data, metadata, updated_at
+            FROM connector_schema_cache
+            WHERE connector_id = :cid
+            ORDER BY table_key
+        """), {"cid": connector_id}).fetchall()
+
+    if not rows:
+        return None
+
+    tables: dict = {}
+    meta_parsed: dict = {}
+    latest_updated: str = ""
+
+    for row in rows:
+        table_key, table_data_json, metadata_json, updated_at = row
+        tables[table_key] = json.loads(table_data_json)
+        if not meta_parsed:
+            try:
+                meta_parsed = json.loads(metadata_json)
+            except Exception:
+                meta_parsed = {}
+        if updated_at > latest_updated:
+            latest_updated = updated_at
+
+    return {
+        "database_type":          meta_parsed.get("database_type", "unknown"),
+        "tables":                 tables,
+        "inferred_relationships": meta_parsed.get("inferred_relationships", []),
+        "schema_count":           meta_parsed.get("schema_count", 0),
+        "table_count":            len(tables),
+        "updated_at":             latest_updated,
+    }
 
 
 def evict_schema(connector_id: int):
-    _schema_cache.pop(connector_id, None)
+    """Remove all cached schema rows for a connector (e.g. on revocation)."""
+    with _admin_engine.connect() as conn:
+        with conn.begin():
+            conn.execute(text(
+                "DELETE FROM connector_schema_cache WHERE connector_id = :cid"
+            ), {"cid": connector_id})
 
 
 # ── DB table setup ────────────────────────────────────────────────────────────
@@ -232,6 +327,16 @@ def ensure_connector_tables():
         metadata_only_mode     INTEGER NOT NULL DEFAULT 0,
         created_at             TEXT NOT NULL,
         updated_at             TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS connector_schema_cache (
+        id             {serial} PRIMARY KEY {ai},
+        connector_id   INTEGER NOT NULL,
+        table_key      TEXT NOT NULL,
+        table_data     TEXT NOT NULL,
+        metadata       TEXT NOT NULL DEFAULT '{{}}',
+        updated_at     TEXT NOT NULL,
+        UNIQUE(connector_id, table_key)
     );
     """
 

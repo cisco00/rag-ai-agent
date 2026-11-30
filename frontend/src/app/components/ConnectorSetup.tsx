@@ -55,6 +55,7 @@ import {
   Search,
   Play,
   Square,
+  Sparkles,
 } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -1003,29 +1004,55 @@ function SchemaTab({ connector }: { connector: Connector }) {
 
 // ── Query Workspace Tab ────────────────────────────────────────────────────────
 
+type QueryMode = 'sql' | 'nl';
+
+interface QueryResult {
+  columns: string[];
+  rows: any[][];
+  row_count: number;
+  generated_sql?: string;   // only present in NL mode
+  question?: string;
+}
+
 function QueryTab({ connector }: { connector: Connector }) {
-  const [sql, setSql] = useState('SELECT * FROM <table_name> LIMIT 100;');
+  const [mode, setMode]       = useState<QueryMode>('sql');
+  const [sql, setSql]         = useState('SELECT * FROM <table_name> LIMIT 100;');
+  const [question, setQuestion] = useState('');
   const [maxRows, setMaxRows] = useState(1000);
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<{ columns: string[]; rows: any[][]; row_count: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult]   = useState<QueryResult | null>(null);
+  const [error, setError]     = useState<string | null>(null);
 
-  const run = async () => {
+  const runSQL = async () => {
     if (!connector.online) return;
-    setRunning(true);
-    setError(null);
-    setResult(null);
+    setRunning(true); setError(null); setResult(null);
     try {
-      const data = await api.post<{ columns: string[]; rows: any[][]; row_count: number }>(
+      const data = await api.post<QueryResult>(
         `/connectors/${connector.id}/query`,
         { sql, max_rows: maxRows }
       );
       setResult(data);
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setRunning(false);
-    }
+    } catch (e: any) { setError(e.message); }
+    finally { setRunning(false); }
+  };
+
+  const runNL = async () => {
+    if (!connector.online || !question.trim()) return;
+    setRunning(true); setError(null); setResult(null);
+    try {
+      const data = await api.post<QueryResult>(
+        `/connectors/${connector.id}/nl-query`,
+        { question: question.trim(), max_rows: maxRows }
+      );
+      setResult(data);
+    } catch (e: any) { setError(e.message); }
+    finally { setRunning(false); }
+  };
+
+  const switchMode = (m: QueryMode) => {
+    setMode(m);
+    setResult(null);
+    setError(null);
   };
 
   return (
@@ -1036,46 +1063,111 @@ function QueryTab({ connector }: { connector: Connector }) {
         </div>
       )}
 
-      {/* SQL editor */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-gray-400 flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-emerald-400" />
-            Read-only SQL — SELECT statements only
-          </label>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">Max rows:</span>
-            <select
-              value={maxRows}
-              onChange={e => setMaxRows(Number(e.target.value))}
-              className="bg-gray-900 border border-gray-700 rounded px-2 py-0.5 text-xs text-white"
-            >
-              {[100, 500, 1000, 5000].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-        </div>
-        <textarea
-          value={sql}
-          onChange={e => setSql(e.target.value)}
-          rows={6}
-          spellCheck={false}
-          className="w-full bg-gray-900 border border-gray-700 rounded-xl p-3 font-mono text-sm text-gray-300 placeholder-gray-600 focus:outline-none focus:border-blue-500 resize-none"
-        />
+      {/* Mode toggle */}
+      <div className="flex items-center gap-1 p-1 bg-gray-800/60 border border-gray-700/60 rounded-lg w-fit">
         <button
-          onClick={run}
-          disabled={running || !connector.online || !sql.trim()}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm rounded-lg transition-colors"
+          onClick={() => switchMode('sql')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+            mode === 'sql'
+              ? 'bg-blue-600 text-white'
+              : 'text-gray-400 hover:text-gray-200'
+          }`}
         >
-          {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-          {running ? 'Running…' : 'Run query'}
+          <Code className="w-3.5 h-3.5" /> SQL
+        </button>
+        <button
+          onClick={() => switchMode('nl')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+            mode === 'nl'
+              ? 'bg-purple-600 text-white'
+              : 'text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" /> Ask in English
         </button>
       </div>
+
+      {/* ── SQL mode ── */}
+      {mode === 'sql' && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-gray-400 flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-emerald-400" />
+              Read-only SQL — SELECT statements only
+            </label>
+            <MaxRowsPicker value={maxRows} onChange={setMaxRows} />
+          </div>
+          <textarea
+            value={sql}
+            onChange={e => setSql(e.target.value)}
+            rows={6}
+            spellCheck={false}
+            className="w-full bg-gray-900 border border-gray-700 rounded-xl p-3 font-mono text-sm text-gray-300 placeholder-gray-600 focus:outline-none focus:border-blue-500 resize-none"
+          />
+          <button
+            onClick={runSQL}
+            disabled={running || !connector.online || !sql.trim()}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm rounded-lg transition-colors"
+          >
+            {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            {running ? 'Running…' : 'Run query'}
+          </button>
+        </div>
+      )}
+
+      {/* ── NL-to-SQL mode ── */}
+      {mode === 'nl' && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-gray-400 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+              Describe what you want — the AI writes the SQL
+            </label>
+            <MaxRowsPicker value={maxRows} onChange={setMaxRows} />
+          </div>
+          <textarea
+            value={question}
+            onChange={e => setQuestion(e.target.value)}
+            rows={3}
+            placeholder="e.g. Show me last month's top 10 customers by revenue"
+            className="w-full bg-gray-900 border border-gray-700 rounded-xl p-3 text-sm text-gray-300 placeholder-gray-600 focus:outline-none focus:border-purple-500 resize-none"
+            onKeyDown={e => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) runNL();
+            }}
+          />
+          <button
+            onClick={runNL}
+            disabled={running || !connector.online || !question.trim()}
+            className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm rounded-lg transition-colors"
+          >
+            {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {running ? 'Generating & running…' : 'Ask'}
+          </button>
+        </div>
+      )}
 
       {/* Error */}
       {error && (
         <div className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />{error}
         </div>
+      )}
+
+      {/* Generated SQL disclosure (NL mode) */}
+      {result?.generated_sql && (
+        <details className="group">
+          <summary className="flex items-center gap-2 cursor-pointer text-xs text-purple-400 hover:text-purple-300 select-none list-none">
+            <Code className="w-3.5 h-3.5" />
+            <span>View generated SQL</span>
+            <ChevronDown className="w-3 h-3 ml-auto transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="mt-2 relative">
+            <pre className="bg-gray-900 border border-gray-700 rounded-xl p-3 text-xs font-mono text-gray-300 overflow-auto max-h-40 whitespace-pre-wrap">
+              {result.generated_sql}
+            </pre>
+            <CopyBtn text={result.generated_sql} />
+          </div>
+        </details>
       )}
 
       {/* Results */}
@@ -1108,6 +1200,22 @@ function QueryTab({ connector }: { connector: Connector }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// Small shared helper used by QueryTab
+function MaxRowsPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-gray-500">Max rows:</span>
+      <select
+        value={value}
+        onChange={e => onChange(Number(e.target.value))}
+        className="bg-gray-900 border border-gray-700 rounded px-2 py-0.5 text-xs text-white"
+      >
+        {[100, 500, 1000, 5000].map(n => <option key={n} value={n}>{n}</option>)}
+      </select>
     </div>
   );
 }

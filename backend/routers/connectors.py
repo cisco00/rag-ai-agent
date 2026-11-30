@@ -69,6 +69,11 @@ class QueryBody(BaseModel):
     max_rows: Optional[int] = 1000
 
 
+class NLQueryBody(BaseModel):
+    question: str          # natural-language question
+    max_rows: Optional[int] = 1000
+
+
 class PolicyBody(BaseModel):
     allow_schema_transfer: Optional[bool] = None
     allow_query_results:   Optional[bool] = None
@@ -187,6 +192,107 @@ async def execute_connector_query(
         sql=body.sql,
     )
     return result
+
+
+@router.post("/{connector_id}/nl-query")
+async def nl_query_connector(
+    connector_id: int,
+    body: NLQueryBody,
+    _admin: dict = Depends(require_org_admin()),
+):
+    """
+    Natural-language → SQL → connector execution.
+
+    Flow:
+    1. Retrieve the cached schema for this connector.
+    2. Build a compact schema hint for the LLM.
+    3. Call the platform LLM to generate a read-only SQL query.
+    4. Validate the generated SQL (backend-side + connector-side).
+    5. Dispatch via the connector and return columns + rows + generated SQL.
+
+    The LLM never sees database credentials — it only sees table/column metadata.
+    """
+    # ── 1. Authorise & connector lookup ───────────────────────────────────────
+    c = cm.get_connector(connector_id)
+    if not c or c["org_id"] != _admin["org_id"]:
+        raise HTTPException(status_code=404, detail="Connector not found.")
+    if not ws_manager.get(connector_id):
+        raise HTTPException(status_code=503, detail="Connector is offline.")
+
+    # ── 2. Schema hint from cache ──────────────────────────────────────────────
+    schema_cache = cm.get_cached_schema(connector_id)
+    schema_hint  = ""
+    db_type      = c.get("database_type") or "SQL"
+
+    if schema_cache and schema_cache.get("tables"):
+        lines = [f"Database type: {db_type}\n"]
+        for tname, tdef in list(schema_cache["tables"].items())[:60]:   # cap at 60 tables
+            cols = tdef.get("columns", [])
+            pks  = tdef.get("primary_keys", [])
+            col_parts = []
+            for col in cols[:30]:                                       # cap at 30 cols per table
+                note = " PK" if col["name"] in pks else ""
+                col_parts.append(f"    {col['name']} {col.get('type','')}{note}")
+            lines.append(f"Table {tname}:\n" + "\n".join(col_parts))
+        schema_hint = "\n".join(lines)
+
+    # ── 3. Generate SQL via LLM ────────────────────────────────────────────────
+    try:
+        from config import get_config
+        from llm_client import get_llm_client
+        cfg    = get_config()
+        client = get_llm_client(cfg.model_provider, cfg)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"LLM not configured: {exc}")
+
+    max_rows = body.max_rows or 1000
+    system_msg = (
+        "You are a SQL expert. The user will describe what they want to query. "
+        "Return ONLY the raw SQL SELECT query — no markdown fences, no explanation, "
+        "no commentary. Write read-only SQL (SELECT / WITH only). "
+        f"The target database is {db_type}. "
+        f"Include a LIMIT clause of at most {max_rows} rows."
+        + (f"\n\nAvailable schema:\n{schema_hint}" if schema_hint else "")
+    )
+
+    messages = [
+        {"role": "system", "content": system_msg},
+        {"role": "user",   "content": body.question},
+    ]
+
+    try:
+        resp = client.chat_completion(
+            model=cfg.model_name,
+            messages=messages,
+            max_tokens=512,
+        )
+        generated_sql = resp.choices[0].message.content.strip()
+        # Strip accidental markdown fences
+        if generated_sql.startswith("```"):
+            generated_sql = "\n".join(
+                line for line in generated_sql.splitlines()
+                if not line.strip().startswith("```")
+            ).strip()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"LLM error: {exc}")
+
+    # ── 4. Validate the generated SQL (backend guard) ─────────────────────────
+    _validate_read_only_sql(generated_sql)
+
+    # ── 5. Dispatch through connector ─────────────────────────────────────────
+    result = await cm.dispatch_query(
+        connector_id=connector_id,
+        org_id=_admin["org_id"],
+        user_id=_admin["id"],
+        sql=generated_sql,
+    )
+
+    # Return result + the SQL so the frontend can show what was run
+    return {
+        **result,
+        "generated_sql": generated_sql,
+        "question":      body.question,
+    }
 
 
 @router.get("/{connector_id}/stats")

@@ -171,6 +171,7 @@ class LocalDB:
     DB credentials live here — they never leave this process.
     """
 
+    # ── Fallback regex guard (used only when sqlglot is unavailable) ──────────
     _DANGEROUS = __import__("re").compile(
         r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|"
         r"EXEC|EXECUTE|MERGE|REPLACE|COPY|CALL|XP_CMDSHELL|LO_IMPORT|LO_EXPORT|"
@@ -182,6 +183,40 @@ class LocalDB:
         r"EXEC|EXECUTE|COPY|CALL)\b",
         __import__("re").IGNORECASE,
     )
+
+    # ── sqlglot node types that indicate a write / DDL / dangerous operation ─
+    # Populated lazily on first use; None means sqlglot is not installed.
+    _SQLGLOT_WRITE_NODES: "type | tuple | None" = None  # filled in _ensure_sqlglot()
+
+    @staticmethod
+    def _ensure_sqlglot() -> bool:
+        """Try to import sqlglot and cache the disallowed AST node types.
+        Returns True if sqlglot is available."""
+        if LocalDB._SQLGLOT_WRITE_NODES is not None:
+            return True
+        try:
+            import sqlglot.expressions as exp  # noqa: F401
+
+            # Every AST node that represents a write, DDL, or privileged op.
+            LocalDB._SQLGLOT_WRITE_NODES = (
+                # DML
+                exp.Insert, exp.Update, exp.Delete, exp.Merge,
+                # DDL – table lifecycle
+                exp.Create, exp.Drop, exp.AlterTable,
+                # DCL
+                exp.Grant, exp.Revoke,
+                # Utility / dangerous
+                exp.Command,          # EXEC / EXECUTE / arbitrary commands
+                exp.Copy,             # COPY … TO/FROM
+                exp.Truncate,
+                exp.Use,              # USE <database>
+                exp.Transaction,      # BEGIN / COMMIT / ROLLBACK
+                exp.Commit, exp.Rollback,
+            )
+            return True
+        except ImportError:
+            LocalDB._SQLGLOT_WRITE_NODES = ()  # mark as checked; fall through to regex
+            return False
 
     def __init__(self, connection_string: str):
         from sqlalchemy import create_engine, inspect as sa_inspect
@@ -198,25 +233,101 @@ class LocalDB:
         self._conn_str = connection_string   # stays in this process only
         logger.info("Database connection established.")
 
-    def _validate_sql(self, sql: str):
-        """Read-only independent validation — defence-in-depth."""
+    def _validate_sql(self, sql: str) -> tuple[bool, str]:
+        """
+        Read-only independent validation — defence-in-depth.
+
+        Returns (is_valid: bool, reason: str).
+
+        Strategy (layered):
+        1. sqlglot AST parse — walks every node in the parse tree and rejects
+           any write / DDL / privileged expression, regardless of quoting or
+           comment tricks.  Also enforces single-statement via parse count.
+        2. Fallback regex — used only when sqlglot is not installed.  Less
+           precise but still blocks the obvious cases.
+
+        Both layers require the query to start with SELECT or WITH.
+        """
         stripped = sql.strip()
-        # Must start with SELECT or WITH
-        upper = stripped.upper().lstrip()
+        upper    = stripped.lstrip().upper()
+
+        # ── Layer 1: sqlglot AST ───────────────────────────────────────────────
+        if self._ensure_sqlglot():
+            try:
+                import sqlglot
+                import sqlglot.expressions as exp
+
+                # Parse without strict dialect — be permissive on input so we
+                # don't accidentally reject valid queries; the node walk below
+                # is what enforces read-only semantics.
+                statements = sqlglot.parse(stripped)
+
+                # Reject empty parse (sqlglot couldn't understand the SQL at all)
+                if not statements or statements[0] is None:
+                    return False, "Query could not be parsed — it may be malformed."
+
+                # Reject multiple statements
+                if len(statements) > 1 or (
+                    len(statements) == 1 and
+                    isinstance(statements[0], exp.Semicolon)
+                ):
+                    return False, "Multiple statements in a single request are not allowed."
+
+                stmt = statements[0]
+
+                # Top-level must be a SELECT or a CTE (With) that resolves to SELECT
+                if not isinstance(stmt, (exp.Select, exp.With, exp.Subquery)):
+                    return False, (
+                        f"Only SELECT / WITH queries are permitted. "
+                        f"Got: {type(stmt).__name__}"
+                    )
+
+                # Walk every AST node — if any write/DDL node appears anywhere
+                # (e.g. inside a CTE, a subquery, or a VALUES clause), reject.
+                write_nodes = self._SQLGLOT_WRITE_NODES
+                for node in stmt.walk():
+                    if isinstance(node, write_nodes):
+                        return False, (
+                            f"Disallowed operation detected in query: "
+                            f"{type(node).__name__}"
+                        )
+
+                # Also block dangerous function calls by name, regardless of quoting
+                for func in stmt.find_all(exp.Anonymous, exp.Func):
+                    name = getattr(func, "name", "") or ""
+                    _DANGEROUS_FUNCS = {
+                        "xp_cmdshell", "lo_import", "lo_export",
+                        "pg_read_file", "pg_write_file", "dblink",
+                        "load_file", "utl_http", "utl_file",
+                        "execute", "exec",
+                    }
+                    if name.lower() in _DANGEROUS_FUNCS:
+                        return False, f"Disallowed function: {name}"
+
+                return True, ""
+
+            except Exception as parse_err:
+                # sqlglot parse error — fall through to regex as safety net,
+                # but log the parse failure so we can improve over time.
+                logger.debug(f"sqlglot parse failed ({parse_err}); falling back to regex validator.")
+
+        # ── Layer 2: regex fallback ────────────────────────────────────────────
         if not (upper.startswith("SELECT") or upper.startswith("WITH")):
-            raise ValueError("Only SELECT / WITH queries are allowed.")
-        # Block dangerous patterns
+            return False, "Only SELECT / WITH queries are allowed."
         if self._DANGEROUS.search(stripped):
-            raise ValueError("Query contains disallowed statements or functions.")
+            return False, "Query contains disallowed statements or functions."
         if self._MULTI_STMT.search(stripped):
-            raise ValueError("Multi-statement queries are not allowed.")
-        # Reject multiple semicolons (simple stacking guard)
+            return False, "Multi-statement queries are not allowed."
         if stripped.count(";") > 1:
-            raise ValueError("Multiple statements are not allowed.")
+            return False, "Multiple statements are not allowed."
+
+        return True, ""
 
     def execute_query(self, sql: str, max_rows: int = 5000) -> dict:
         """Execute a validated read-only query and return columns + rows."""
-        self._validate_sql(sql)
+        ok, reason = self._validate_sql(sql)
+        if not ok:
+            raise ValueError(reason)
 
         from sqlalchemy import text
         with self._engine.connect() as conn:
