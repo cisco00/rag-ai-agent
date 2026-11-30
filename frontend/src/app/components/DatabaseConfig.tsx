@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Database, CheckCircle, AlertCircle, Loader2, Table, Plus, Eye, MessageSquare } from 'lucide-react';
+import { Database, CheckCircle, AlertCircle, Loader2, Table, Plus, Eye, MessageSquare, Server } from 'lucide-react';
 import { api } from '../../lib/api';
+import { ConnectorSetup } from './ConnectorSetup';
 
 interface DatabaseConfigProps {
   apiKey: string;
@@ -9,7 +10,7 @@ interface DatabaseConfigProps {
 }
 
 export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps) {
-  const [configMode, setConfigMode] = useState<'existing' | 'create' | 'configured'>('existing');
+  const [configMode, setConfigMode] = useState<'existing' | 'create' | 'configured' | 'hosted'>('existing');
   const [dbConfig, setDbConfig] = useState({
     db_type: 'postgresql',
     host: '',
@@ -309,15 +310,27 @@ export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps
               onClick={() => { setConfigMode('create'); setStatus('idle'); }}
               className={`px-4 md:px-6 py-2 rounded-lg transition-colors text-sm md:text-base ${configMode === 'create'
                 ? 'bg-blue-600 text-white shadow-sm'
-            : 'text-gray-600 hover:bg-gray-100'
-            }`}
-        >
-          <Plus className="size-4 inline mr-1 md:mr-2" />
-          Create New
-        </button>
-      </div>
+                : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              <Plus className="size-4 inline mr-1 md:mr-2" />
+              Create New
+            </button>
+            <button
+              onClick={() => { setConfigMode('hosted'); setStatus('idle'); }}
+              className={`px-4 md:px-6 py-2 rounded-lg transition-colors text-sm md:text-base flex items-center gap-1.5 ${configMode === 'hosted'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              <Server className="size-4" />
+              Customer-Hosted
+            </button>
+          </div>
 
-      {configMode === 'existing' ? (
+      {configMode === 'hosted' ? (
+        <ConnectorSetup />
+      ) : configMode === 'existing' ? (
         <div className="bg-white rounded-xl border border-gray-200 p-8 space-y-6">
           {/* Database Type Selection */}
           <div>
