@@ -12,6 +12,7 @@ import { DataTransformation } from './components/DataTransformation';
 import { AdvancedAnalytics } from './components/AdvancedAnalytics';
 import { RealTimeStreaming } from './components/RealTimeStreaming';
 import { DataManagement } from './components/DataManagement';
+import { TableExplorer } from './components/TableExplorer';
 import { BrandingSettings } from './components/BrandingSettings';
 import { Insights } from './components/Insights';
 import { AlertsManager } from './components/AlertsManager';
@@ -51,6 +52,39 @@ import { api, clearSession, getApiKey, getAccessToken, isDesktopMode } from '../
 import { secureStorage } from '../lib/secureStorage';
 import { getLicenseManager, type LicenseManager } from '../lib/license';
 
+
+/** Tabbed wrapper for the 'management' view: Table Explorer + Data Manager */
+function ManagementView({ apiKey, onConfigured, user }: { apiKey: string; onConfigured: () => void; user: any }) {
+  const [tab, setTab] = useState<'explorer' | 'manager'>('explorer');
+  return (
+    <div className="flex flex-col h-full">
+      {/* Tab bar */}
+      <div className="flex border-b border-gray-200 bg-white px-6 pt-4 gap-1 shrink-0">
+        {([
+          { id: 'explorer', label: 'Table Explorer' },
+          { id: 'manager',  label: 'Data Manager'  },
+        ] as const).map(t => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`px-4 py-2 text-sm font-medium rounded-t-lg border-b-2 transition-colors ${
+              tab === t.id
+                ? 'border-blue-500 text-blue-600 bg-blue-50'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {/* Tab content */}
+      <div className="flex-1 overflow-hidden">
+        {tab === 'explorer' && <TableExplorer />}
+        {tab === 'manager'  && <DataManagement apiKey={apiKey} onConfigured={onConfigured} user={user} />}
+      </div>
+    </div>
+  );
+}
 
 /** Decode JWT payload without verifying signature (client-side only) */
 function decodeJwtPayload(token: string): any {
@@ -500,7 +534,7 @@ export default function App() {
             />
           )}
           {currentView === 'management' && (
-            <DataManagement apiKey={apiKey!} onConfigured={() => setIsConfigured(true)} user={user} />
+            <ManagementView apiKey={apiKey!} onConfigured={() => setIsConfigured(true)} user={user} />
           )}
           {currentView === 'import' && (
             <FileImport
