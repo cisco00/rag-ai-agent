@@ -1436,19 +1436,22 @@ async def preview_table(table_name: str, org=Depends(get_current_org)):
             import sqlalchemy
             from sqlalchemy import text
             
+            # Double-quote identifier to handle names with spaces/hyphens and
+            # prevent any residual injection risk (consistent with DatabaseManager._safe_ident).
+            quoted_table = f'"{table_name.replace(chr(34), chr(34)*2)}"'
             with agent.db.engine.connect() as conn:
                 try:
                     # SQLite
-                    result = conn.execute(text(f"SELECT rowid as _id, * FROM {table_name} LIMIT 50"))
+                    result = conn.execute(text(f"SELECT rowid as _id, * FROM {quoted_table} LIMIT 50"))
                 except Exception:
-                    conn.rollback() 
+                    conn.rollback()
                     try:
                         # Postgres - cast ctid to text
-                        result = conn.execute(text(f"SELECT ctid::text as _id, * FROM {table_name} LIMIT 50"))
+                        result = conn.execute(text(f"SELECT ctid::text as _id, * FROM {quoted_table} LIMIT 50"))
                     except Exception:
-                        conn.rollback() 
+                        conn.rollback()
                         # Fallback
-                        result = conn.execute(text(f"SELECT * FROM {table_name} LIMIT 50"))
+                        result = conn.execute(text(f"SELECT * FROM {quoted_table} LIMIT 50"))
                 
                 rows = [dict(row._mapping) for row in result]
                 

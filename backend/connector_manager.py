@@ -121,6 +121,30 @@ class ConnectorWSManager:
     def get(self, connector_id: int) -> Optional[ConnectorSession]:
         return self._sessions.get(connector_id)
 
+    def is_online(self, connector_id: int) -> bool:
+        """Return True if there is an active session for this connector."""
+        session = self._sessions.get(connector_id)
+        return session is not None and session.is_alive()
+
+    def close_session(self, connector_id: int) -> None:
+        """Synchronously cancel pending queries and remove the session.
+
+        Called from synchronous contexts (e.g. revoke_connector).  The
+        underlying WebSocket close is scheduled as a background task when an
+        event loop is running; otherwise it is left to natural timeout.
+        """
+        session = self._sessions.pop(connector_id, None)
+        if session is None:
+            return
+        session.cancel_pending_queries()
+        # Schedule ws.close without blocking — harmless if no loop is running
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                loop.create_task(session.ws.close(code=1001, reason="Connector revoked"))
+        except RuntimeError:
+            pass
+
     def get_by_org(self, org_id: int) -> list[ConnectorSession]:
         return [s for s in self._sessions.values() if s.org_id == org_id]
 
@@ -629,6 +653,7 @@ def revoke_connector(connector_id: int, org_id: int, actor_id: int):
             """), {"now": now, "cid": connector_id})
 
     evict_schema(connector_id)
+    ws_manager.close_session(connector_id)   # cancel in-flight queries + drop WS session
     _audit(org_id, connector_id, actor_id, "CONNECTOR_REVOKED", {})
     logger.info(f"Connector {connector_id} revoked by user {actor_id}")
 

@@ -212,6 +212,22 @@ class JoinPreviewRequest(BaseModel):
     join_type:   str = "inner"   # inner | left | right | full
     limit:       int = 50
 
+    @classmethod
+    def _check_ident(cls, v: str, field: str) -> str:
+        """Validate identifiers against TableNameValidator before SQL interpolation."""
+        from validators import TableNameValidator
+        try:
+            TableNameValidator.validate(v)
+        except Exception as exc:
+            raise ValueError(f"Invalid {field}: {exc}") from exc
+        return v
+
+    def model_post_init(self, __context):  # type: ignore[override]
+        for field in ("left_table", "right_table", "left_key", "right_key"):
+            self._check_ident(getattr(self, field), field)
+        if self.limit < 1 or self.limit > 500:
+            raise ValueError("limit must be between 1 and 500")
+
 
 def _run_join_preview(conn_str: str, req: JoinPreviewRequest) -> dict:
     import math
@@ -221,9 +237,9 @@ def _run_join_preview(conn_str: str, req: JoinPreviewRequest) -> dict:
 
     engine = create_engine(conn_str)
     try:
-        # Quote identifiers safely
+        # Quote identifiers safely — escape embedded double-quotes by doubling them (SQL standard).
         def qi(name: str) -> str:
-            return f'"{name}"'
+            return f'"{name.replace(chr(34), chr(34) * 2)}"'
 
         join_sql_map = {
             "inner": "INNER JOIN",
