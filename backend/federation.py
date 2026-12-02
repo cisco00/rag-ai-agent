@@ -85,8 +85,7 @@ def _fetch_source_tables(conn_str: str) -> List[str]:
                 rows = []
         return [r[0] for r in rows]
     except Exception as exc:
-        safe_conn = _redact_conn_str(conn_str)
-        logger.warning(f"[federation] Could not list tables from {safe_conn[:40]}…: {exc}")
+        logger.warning(f"[federation] Could not list tables from secondary source: {exc}")
         return []
     finally:
         dm.close()
