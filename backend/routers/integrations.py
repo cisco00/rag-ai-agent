@@ -6,7 +6,8 @@ import json
 import logging
 import httpx
 from datetime import datetime, timedelta, timezone
-from jose import jwt, JWTError
+import jwt as jwt_lib
+JWTError = jwt_lib.PyJWTError
 
 from models import get_db, DataSource, create_data_source, update_data_source_sync, get_integration_credential, save_integration_credential
 from dependencies import get_current_org, require_permission, JWT_SECRET, JWT_ALGORITHM
@@ -17,11 +18,11 @@ logger = logging.getLogger(__name__)
 
 def generate_state_token(api_key: str) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=15)
-    return jwt.encode({"api_key": api_key, "exp": expire, "type": "oauth_state"}, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    return jwt_lib.encode({"api_key": api_key, "exp": expire, "type": "oauth_state"}, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 def decode_state_token(token: str) -> str:
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = jwt_lib.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         if payload.get("type") != "oauth_state":
             raise ValueError("Invalid state token type")
         return payload.get("api_key")

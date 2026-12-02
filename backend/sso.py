@@ -18,10 +18,37 @@ RuntimeError so the rest of the application is unaffected.
 
 import json
 import logging
+import threading
+import time
 from typing import Optional
 
 from sqlalchemy import text
 from models import admin_engine
+
+
+# ── Assertion-ID replay cache ──────────────────────────────────────────────────
+# python3-saml with "strict": True validates NotBefore/NotOnOrAfter, so the
+# maximum assertion window is bounded by the IdP (typically 5–10 minutes).
+# We keep a short-lived in-process set of consumed assertion IDs to reject
+# replayed assertions within that window.  Entries older than _REPLAY_TTL_S
+# are pruned on each ACS call.
+
+_REPLAY_TTL_S   = 15 * 60          # 15 min — covers the longest IdP clock skew
+_replay_lock    = threading.Lock()
+_replay_seen: dict[str, float] = {}  # assertion_id → insertion unix timestamp
+
+
+def _check_replay(assertion_id: str) -> None:
+    """Raise ValueError if assertion_id was already consumed recently."""
+    now = time.monotonic()
+    with _replay_lock:
+        # Prune expired entries first
+        expired = [k for k, ts in _replay_seen.items() if now - ts > _REPLAY_TTL_S]
+        for k in expired:
+            del _replay_seen[k]
+        if assertion_id in _replay_seen:
+            raise ValueError("SAML assertion replay detected: assertion ID already consumed")
+        _replay_seen[assertion_id] = now
 
 logger = logging.getLogger(__name__)
 
@@ -270,6 +297,17 @@ def process_acs(
         raise ValueError(f"SAML assertion invalid: {reason}")
     if not auth.is_authenticated():
         raise ValueError("SAML authentication failed")
+
+    # Replay protection: reject the same assertion ID within the cache window.
+    # get_last_assertion_id() returns None when python3-saml < 1.16; fall back
+    # gracefully so the rest of validation still runs.
+    assertion_id = None
+    try:
+        assertion_id = auth.get_last_assertion_id()
+    except AttributeError:
+        logger.warning("python3-saml does not expose get_last_assertion_id(); replay protection skipped")
+    if assertion_id:
+        _check_replay(assertion_id)
 
     attrs = auth.get_attributes()
 

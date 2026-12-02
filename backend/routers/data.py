@@ -45,18 +45,34 @@ router = APIRouter()
 
 # ── Helpers ──
 
+_MAX_IMPORT_ROWS = 500_000  # guard against RAM exhaustion on huge files
+
+
+def _check_row_limit(df: pd.DataFrame, filename: str) -> None:
+    """Raise ValueError if the DataFrame exceeds the import row limit."""
+    if len(df) > _MAX_IMPORT_ROWS:
+        raise ValueError(
+            f"File '{filename}' contains {len(df):,} rows, which exceeds the "
+            f"{_MAX_IMPORT_ROWS:,}-row import limit. Split the file and import in batches."
+        )
+
+
 def _read_df_from_content(content: bytes, filename: str) -> Optional[pd.DataFrame]:
     """Helper to read DataFrame from bytes content (blocking)."""
     if filename.endswith('.csv'):
         try:
-            return pd.read_csv(io.BytesIO(content), encoding='utf-8')
+            df = pd.read_csv(io.BytesIO(content), encoding='utf-8')
         except UnicodeDecodeError:
             try:
-                return pd.read_csv(io.BytesIO(content), encoding='latin1')
+                df = pd.read_csv(io.BytesIO(content), encoding='latin1')
             except Exception:
-                return pd.read_csv(io.BytesIO(content), encoding='cp1252', errors='replace')
+                df = pd.read_csv(io.BytesIO(content), encoding='cp1252', errors='replace')
+        _check_row_limit(df, filename)
+        return df
     elif filename.endswith(('.xls', '.xlsx')):
-        return pd.read_excel(io.BytesIO(content))
+        df = pd.read_excel(io.BytesIO(content))
+        _check_row_limit(df, filename)
+        return df
     elif filename.lower().endswith('.pdf'):
         return _read_pdf_to_df(content)
     elif filename.lower().endswith(('.docx', '.doc')):

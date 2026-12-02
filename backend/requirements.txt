@@ -23,7 +23,7 @@ statsmodels
 prophet
 alembic
 bcrypt
-python-jose[cryptography]
+PyJWT>=2.9.0
 pydantic[email]
 langfuse
 slowapi==0.1.9

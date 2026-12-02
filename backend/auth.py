@@ -22,7 +22,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import bcrypt
-from jose import JWTError, jwt
+import jwt as jwt_lib
+JWTError = jwt_lib.PyJWTError
 from sqlalchemy import text
 from fastapi import Depends, HTTPException, Header, Response
 from pydantic import BaseModel, field_validator
@@ -477,7 +478,7 @@ def _make_access_token(user_id: int, org_id: Optional[int], role: str,
     }
     if workspace_id is not None:
         payload["workspace_id"] = workspace_id
-    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    return jwt_lib.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
 def _make_refresh_token() -> tuple[str, str]:
@@ -491,7 +492,7 @@ def _make_refresh_token() -> tuple[str, str]:
 def decode_access_token(token: str) -> dict:
     """Decode and validate a JWT access token."""
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = jwt_lib.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         if payload.get("type") != "access":
             raise JWTError("Not an access token")
         return payload

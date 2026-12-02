@@ -24,7 +24,8 @@ import logging
 from typing import Optional
 
 from fastapi import Header, HTTPException, Depends
-from jose import JWTError, jwt
+import jwt as jwt_lib
+JWTError = jwt_lib.PyJWTError
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 

@@ -56,4 +56,25 @@ export default defineConfig({
 
   // File types to support raw imports. Never add .css, .tsx, or .ts files to this.
   assetsInclude: ['**/*.svg', '**/*.csv'],
+
+  build: {
+    rollupOptions: {
+      output: {
+        // Split heavy third-party libraries into separate lazily-loaded chunks so the
+        // initial JS payload is smaller.  Each chunk is only downloaded when the
+        // route/component that needs it is first rendered.
+        manualChunks(id) {
+          // React Flow (ER diagram) — loaded only on the Schema Diagram view
+          if (id.includes('node_modules/@xyflow')) return 'vendor-reactflow'
+          // xlsx (spreadsheet parsing/export) — loaded only on file import/export
+          if (id.includes('node_modules/xlsx')) return 'vendor-xlsx'
+          // Recharts is already pre-bundled by esbuild into .prebundle/recharts.js;
+          // mark it as its own chunk so it doesn't bloat the main bundle.
+          if (id.includes('.prebundle/recharts')) return 'vendor-recharts'
+          // All other node_modules into a stable vendor chunk for long-term caching.
+          if (id.includes('node_modules')) return 'vendor'
+        },
+      },
+    },
+  },
 })
