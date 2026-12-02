@@ -47,6 +47,12 @@ _MAX_ROWS = 100_000
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+def _redact_conn_str(conn_str: str) -> str:
+    """Redact credentials from a DB connection string for safe logging."""
+    # Masks `scheme://user:password@host/...` => `scheme://***@host/...`
+    return re.sub(r"(?<=://)[^/@]+@", "***@", conn_str)
+
+
 def _safe_prefix(name: str) -> str:
     """Turn a data-source name into a safe SQL identifier prefix."""
     cleaned = re.sub(r"[^a-zA-Z0-9_]", "_", name).strip("_").lower()
@@ -79,7 +85,8 @@ def _fetch_source_tables(conn_str: str) -> List[str]:
                 rows = []
         return [r[0] for r in rows]
     except Exception as exc:
-        logger.warning(f"[federation] Could not list tables from {conn_str[:40]}…: {exc}")
+        safe_conn = _redact_conn_str(conn_str)
+        logger.warning(f"[federation] Could not list tables from {safe_conn[:40]}…: {exc}")
         return []
     finally:
         dm.close()
