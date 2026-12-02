@@ -16,6 +16,7 @@ import {
   CheckCircle2, Copy, Check, Download,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import DOMPurify from 'dompurify';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -61,7 +62,7 @@ interface UpdateBannerProps {
 // ── Markdown renderer (minimal — headings, bullets, bold) ────────────────────
 
 function renderChangelog(md: string): string {
-  return md
+  const raw = md
     .replace(/^### (.+)$/gm, '<h4 class="text-xs font-black uppercase tracking-wider text-slate-500 mt-4 mb-1.5">$1</h4>')
     .replace(/^## (\[.+)$/gm, '<h3 class="text-sm font-black text-slate-800 mt-2 mb-2 flex items-center gap-1.5">$1</h3>')
     .replace(/^- \*\*(.+?)\*\* — (.+)$/gm,
@@ -71,6 +72,12 @@ function renderChangelog(md: string): string {
     .replace(/`(.+?)`/g, '<code class="bg-slate-100 text-slate-700 px-1 py-0.5 rounded text-xs font-mono">$1</code>')
     .replace(/(<li[^>]*>.*<\/li>\n?)+/g, (m) => `<ul class="list-disc list-inside space-y-0.5 ml-2 mb-2">${m}</ul>`)
     .replace(/\n\n+/g, '<div class="mt-2"></div>');
+  // Sanitize even though the source is a server-controlled endpoint:
+  // defence-in-depth against a compromised update feed or SSRF to a malicious URL.
+  return DOMPurify.sanitize(raw, {
+    ALLOWED_TAGS: ['h3','h4','ul','li','strong','em','code','span','div'],
+    ALLOWED_ATTR: ['class'],
+  });
 }
 
 // ── Changelog modal ────────────────────────────────────────────────────────────

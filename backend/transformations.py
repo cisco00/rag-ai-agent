@@ -524,25 +524,66 @@ class DataTransformer:
     @staticmethod
     def _formula_col(df: pd.DataFrame, op: Dict[str, Any]) -> pd.DataFrame:
         """
-        Create a new column from a pandas-eval expression.
+        Create a new column from an arithmetic expression evaluated with numexpr.
 
-        Formula may reference any existing column by name.
+        Formula may reference existing numeric column names using standard arithmetic
+        (+, -, *, /, **, %, comparison and bitwise operators) and numexpr math
+        functions (sin, cos, log, exp, sqrt, abs, floor, ceil …).
+
+        numexpr is used exclusively (never engine="python") because the Python
+        engine allows arbitrary attribute access and function calls, making it
+        equivalent to exec() with user-controlled input.  numexpr restricts
+        evaluation to arithmetic and vectorised math — no attribute access, no
+        imports, no builtins.
+
         Example: "revenue - cost"  →  new column = revenue minus cost
         """
+        import re as _re
+
         col_name = (op.get("col_name") or "formula_col").strip()
         formula  = (op.get("formula") or "").strip()
 
         if not formula:
             raise ValueError("formula_col: formula is empty")
 
-        # Safety: block dunder/import patterns
-        forbidden = ["__", "import", "exec", "eval", "open", "os.", "sys."]
-        for tok in forbidden:
+        # Validate the destination column name (safe identifier only).
+        if not _re.match(r'^[A-Za-z_][A-Za-z0-9_ ]*$', col_name):
+            raise ValueError(f"formula_col: invalid column name '{col_name}'")
+
+        # Hard-reject patterns that are nonsensical in numexpr but indicate
+        # an injection attempt — provides defence-in-depth before the engine sees them.
+        _FORBIDDEN = ("__", "import", "exec", "eval", "open", "os.", "sys.",
+                      "getattr", "setattr", "globals", "locals", "builtins")
+        for tok in _FORBIDDEN:
             if tok in formula:
                 raise ValueError(f"formula_col: forbidden token '{tok}' in formula")
 
+        # Reject DataFrames whose column names contain special characters.
+        # A column named e.g. "bad col!" could be used to smuggle forbidden
+        # tokens past the blocklist via the local_dict namespace.
+        _SAFE_COL_RE = _re.compile(r'^[A-Za-z_][A-Za-z0-9_ ]*$')
+        for _c in df.columns:
+            if not _SAFE_COL_RE.match(str(_c)):
+                raise ValueError(
+                    f"formula_col: invalid column name '{_c}' — "
+                    "column names must match [A-Za-z_][A-Za-z0-9_ ]*"
+                )
+
+        # Only allow column names that are present in the DataFrame so the formula
+        # cannot reference external names or shadow builtins.
+        local_dict = {c: df[c] for c in df.columns}
+
         try:
-            result = df.eval(formula, engine="python")
+            # engine="numexpr" restricts evaluation to vectorised arithmetic;
+            # it raises ValueError / NotImplementedError for attribute access,
+            # list comprehensions, lambdas, and function calls outside its whitelist.
+            result = df.eval(formula, engine="numexpr", local_dict=local_dict)
+        except ImportError:
+            # numexpr not installed — refuse rather than fall back to Python engine.
+            raise ValueError(
+                "formula_col: numexpr is required for safe formula evaluation. "
+                "Install it with: pip install numexpr"
+            )
         except Exception as e:
             raise ValueError(f"formula_col: eval error — {e}")
 

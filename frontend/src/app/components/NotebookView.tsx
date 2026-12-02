@@ -25,6 +25,7 @@ import {
   Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import { api } from '../../lib/api';
+import DOMPurify from 'dompurify';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -97,6 +98,14 @@ function exportCsv(columns: string[], data: Record<string, any>[], filename = 'r
 }
 
 // ── Minimal Markdown renderer ─────────────────────────────────────────────────
+// Cell content is user-authored — it must be sanitized before being injected
+// via dangerouslySetInnerHTML.  The regex renderer converts Markdown to HTML;
+// DOMPurify then strips any tags/attributes that are not in its safe allowlist,
+// blocking <script>, javascript: hrefs, event handlers, and similar XSS vectors.
+
+function escHtml(s: string) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
 function renderMarkdown(src: string): string {
   let h = src
@@ -117,10 +126,16 @@ function renderMarkdown(src: string): string {
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">$1</a>')
     .replace(/\n\n/g, '</p><p class="text-gray-700 leading-relaxed mb-2">')
     .replace(/\n/g, '<br/>');
-  return `<p class="text-gray-700 leading-relaxed mb-2">${h}</p>`;
-}
-function escHtml(s: string) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const raw = `<p class="text-gray-700 leading-relaxed mb-2">${h}</p>`;
+
+  // Sanitize: allow only safe presentational tags + https/http hrefs.
+  // DOMPurify strips <script>, on* attributes, javascript: / data: hrefs,
+  // and any other vector that could execute code in the viewer's browser.
+  return DOMPurify.sanitize(raw, {
+    ALLOWED_TAGS: ['p','br','hr','h1','h2','h3','h4','strong','em','a','pre','code','li','ul','ol'],
+    ALLOWED_ATTR: ['href','target','rel','class'],
+    ALLOWED_URI_REGEXP: /^(?:https?):\/\//i,  // block javascript: and data: URIs
+  });
 }
 
 // ── Pin-to-Dashboard modal ────────────────────────────────────────────────────
