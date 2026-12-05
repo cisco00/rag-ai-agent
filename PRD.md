@@ -1,14 +1,14 @@
-# Product Requirements Document: Vantage AI
+# Product Requirements Document: Vela
 
 ## Executive Summary
 
-**Product Name:** Vantage AI: Commercial Analytics Portal  
-**Version:** 2.6  
-**Last Updated:** August 2026  
+**Product Name:** Vela — Conversational Analytics Platform  
+**Version:** 3.0  
+**Last Updated:** December 2026  
 **Document Owner:** Product Team
 
 ### Vision
-Vantage AI is a production-ready, RAG-powered analytics platform that democratizes data insights for organizations. By combining natural language processing with multi-database connectivity, we enable businesses to query their data using plain English and receive actionable insights with automated visualizations.
+Vela is a production-ready, RAG-powered analytics platform that democratizes data insights for organizations. By combining natural language processing with multi-database connectivity, we enable businesses to query their data using plain English and receive actionable insights with automated visualizations.
 
 ### Mission
 Empower organizations to make data-driven decisions without requiring SQL expertise or data science knowledge, while maintaining enterprise-grade security and multi-tenancy.
@@ -17,9 +17,9 @@ Empower organizations to make data-driven decisions without requiring SQL expert
 
 ## Product Overview
 
-### What is Vantage AI?
+### What is Vela?
 
-Vantage AI is a commercial SaaS platform that allows organizations to:
+Vela is a commercial SaaS platform that allows organizations to:
 - Connect their existing databases (PostgreSQL, MySQL, SQLite, SQL Server)
 - Upload CSV/Excel files for instant analysis
 - Query data using natural language instead of SQL
@@ -635,7 +635,7 @@ POST /import/api     → fetch, parse, and import API data to a table
 - One-click native connectivity for HubSpot and Salesforce.
 - **Organization Provisioning:** Allow organizations to securely provide their own `Client ID` and `Client Secret` to use their private Developer Apps.
 - **Deduplicated Sync:** Automated background synchronization with intelligent cleaning and deduplication.
-- **Integrated UX:** Popup-based OAuth flow to keep users within the Vantage dashboard.
+- **Integrated UX:** Popup-based OAuth flow to keep users within the Vela dashboard.
 
 #### Features
 - **HubSpot Connector:** Automated sync of Contacts, Companies, and Deals using HubSpot CRM API v3.
@@ -677,7 +677,7 @@ POST /integrations/import/{p}        → trigger manual data sync
 - **Monitoring (opt-in):** Prometheus, Grafana, and Node Exporter enabled via `--profile monitoring` with Grafana served at `/grafana`.
 
 #### User Stories
-- As an **IT administrator**, I want to deploy Vantage AI on our own servers with a single script so that no data leaves our infrastructure
+- As an **IT administrator**, I want to deploy Vela on our own servers with a single script so that no data leaves our infrastructure
 - As a **DevOps engineer**, I want a Terraform module for AWS so I can provision production infrastructure reproducibly
 - As a **security officer**, I want all traffic encrypted with automatic TLS and no internal ports exposed to the host
 
@@ -707,7 +707,7 @@ DEPLOYMENT.md                           — unified deployment guide (both optio
 **Status:** ✅ Implemented
 
 #### Requirements
-- Automatically detect when a newer version of Vantage AI is available for on-premise deployments
+- Automatically detect when a newer version of Vela is available for on-premise deployments
 - Notify superuser administrators via a non-intrusive in-app banner
 - Provide version details, changelog link, and upgrade command in the admin panel
 - Allow administrators to dismiss notifications per version
@@ -722,7 +722,7 @@ DEPLOYMENT.md                           — unified deployment guide (both optio
 - **Configurable:** All behaviour controlled via environment variables — can be fully disabled for air-gapped environments.
 
 #### User Stories
-- As an **on-premise admin**, I want to be notified when a new version of Vantage AI is available so I can plan an upgrade window
+- As an **on-premise admin**, I want to be notified when a new version of Vela is available so I can plan an upgrade window
 - As a **security officer**, I want to ensure we are running the latest version with security patches
 - As an **IT administrator**, I want to disable update checks in air-gapped environments where outbound internet is not available
 
@@ -783,16 +783,22 @@ frontend/src/app/components/Sidebar.tsx       — version label + update dot
 **Backend:**
 - **Framework:** FastAPI (Python 3.10+)
 - **Database ORM:** SQLAlchemy
-- **LLM:** HuggingFace Inference API
+- **LLM:** Any OpenAI-compatible endpoint (OpenAI, Azure OpenAI, local Ollama, LM Studio, etc.)
+- **Auth Tokens:** PyJWT (RS256 / HS256)
 - **Server:** Uvicorn (ASGI)
 
 **Data Processing:**
-- **File Parsing:** pandas
+- **File Parsing:** pandas (numexpr hardened — column-name allowlist before `df.eval()`)
 - **Database Drivers:** psycopg2, pymysql, pyodbc
 
+**Frontend:**
+- **Sanitization:** DOMPurify (XSS protection on all user-generated HTML)
+- **Framework:** React 18
+
 **Security:**
-- **Authentication:** API Key (Header-based `x-api-key`)
+- **Authentication:** API Key (Header-based `x-api-key`) + JWT with RS256
 - **Secrets Management:** Environment variables (.env)
+- **SVG Sanitization:** `xml.etree.ElementTree` allowlist (custom branding upload pipeline)
 
 ### System Components
 
@@ -852,6 +858,14 @@ frontend/src/app/components/Sidebar.tsx       — version label + update dot
 - ✅ **Connection Encryption:** All database credentials stored encrypted at rest.
 - ✅ **Input Sanitization:** Parameterized SQL and regex-based table/column name validation.
 
+### Security Hardening — Phase 3 (Shipped December 2026)
+- ✅ **SVG Sanitizer:** Custom branding uploads pass through an `xml.etree.ElementTree` allowlist — only safe SVG elements and attributes are preserved; `<script>`, `<foreignObject>`, event handlers, and `javascript:` hrefs are stripped unconditionally.
+- ✅ **PyJWT Migration:** All token issuance and verification migrated from `python-jose` to `PyJWT` (RS256 primary, HS256 fallback); `exp`, `iat`, and `nbf` claims enforced on every token.
+- ✅ **SAML Replay Protection:** Assertion IDs are stored in a Redis-backed nonce cache (TTL = assertion validity window); replayed assertions are rejected with HTTP 401.
+- ✅ **`df.eval()` Hardening:** Column names and expression operands validated against a strict `[A-Za-z0-9_]` allowlist before evaluation; `numexpr` backend pinned and sandboxed.
+- ✅ **DOMPurify Integration:** All user-generated HTML (rich text, report descriptions, dashboard names) sanitized client-side with DOMPurify before React renders it.
+- ✅ **Regression Suite:** 22 security regression tests added covering SVG injection vectors, JWT edge cases, SAML replay, eval injection, and XSS payloads.
+
 ---
 
 ## Future Roadmap
@@ -869,13 +883,21 @@ frontend/src/app/components/Sidebar.tsx       — version label + update dot
 - ✅ **CRM Integration Suite** (HubSpot & Salesforce)
 - ✅ **CRM Provisioning Protocol** (Custom Credentials)
 
-### Phase 4 — Enterprise Scaling (Q3–Q4 2026)
+### Phase 4 — Enterprise Scaling (Q3–Q4 2026 — In Progress)
+- ✅ **On-Premise & Cloud Deployment** (Docker Compose + AWS Terraform)
+- ✅ **In-App Update Notifications** (On-Premise version checker with admin banner)
+- ✅ **Security Hardening Phase 3** (SVG sanitizer, PyJWT, SAML replay, eval allowlist, DOMPurify)
 - 🔲 Mobile app (iOS/Android) for proactive alerts
 - 🔲 Slack / Microsoft Teams integration (AI Query via Chat)
 - 🔲 Multi-language support (LLM localization)
-- ✅ **On-Premise & Cloud Deployment** (Docker Compose + AWS Terraform)
-- ✅ **In-App Update Notifications** (On-Premise version checker with admin banner)
 - 🔲 Organization-wide usage analytics and cost reporting
+
+### Phase 5 — AI-Native Platform (2027)
+- 🔲 Bring-your-own-model support (fine-tuned org-specific LLMs)
+- 🔲 Federated analytics across multiple orgs with privacy-preserving aggregation
+- 🔲 Automated insight delivery (scheduled AI briefings via email/Slack)
+- 🔲 Natural language dashboard builder (drag-and-drop + NL spec)
+- 🔲 SOC 2 Type II certification
 
 ---
 
@@ -913,6 +935,6 @@ frontend/src/app/components/Sidebar.tsx       — version label + update dot
 - [REFACTORING_GUIDE.md](REFACTORING_GUIDE.md) - Code quality guidelines
 - [DEPLOYMENT.md](DEPLOYMENT.md) - On-premise & AWS deployment guide
 
-**Document Version:** 2.7  
-**Last Updated:** August 2026  
-**Next Review:** October 2026
+**Document Version:** 3.0  
+**Last Updated:** December 2026  
+**Next Review:** March 2027
