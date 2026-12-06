@@ -70,6 +70,7 @@ from routers import stream_sources as stream_sources_router
 from routers import workspaces as workspaces_router
 from routers import connectors as connectors_router
 from routers import user_profile as user_profile_router
+from routers import investigations as investigations_router
 
 load_dotenv()
 
@@ -588,6 +589,7 @@ app.include_router(stream_sources_router.router, prefix="/stream-sources", tags=
 app.include_router(workspaces_router.router,     prefix="/workspaces",     tags=["Workspaces"])
 app.include_router(connectors_router.router,    prefix="/connectors",     tags=["Customer-Hosted Connector"])
 app.include_router(user_profile_router.router,                           tags=["User Profile"])
+app.include_router(investigations_router.router,                         tags=["Investigations"])
 
 
 @app.get("/")
