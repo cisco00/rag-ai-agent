@@ -417,6 +417,18 @@ class InvestigationOrchestrator:
                 completed_at=_now(),
             )
 
+        # Auto-promote recommendations to the recommendations table
+        if synthesis.get("recommendations"):
+            try:
+                from recommendations_engine import RecommendationsEngine
+                eng = RecommendationsEngine(org_id=self.org_id)
+                eng.create_from_investigation(
+                    investigation_id=inv_id,
+                    recommendations=synthesis["recommendations"],
+                )
+            except Exception as exc:
+                logger.warning("Auto-import recommendations failed (non-fatal): %s", exc)
+
         self._emit({"type": "completed", "investigation_id": inv_id})
         return self.get_investigation(inv_id)
 
