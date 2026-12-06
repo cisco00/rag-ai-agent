@@ -29,6 +29,7 @@ from dependencies import (
 )
 from auth import get_current_user
 from org_context_manager import OrgContextManager
+from context_assembler import assemble_context, record_query_feedback
 from export_manager import ExportManager
 from scheduler import schedule_job_for_report
 from schemas import (
@@ -276,20 +277,16 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
     
     schema_summary = get_cached_schema_summary(conn_str)
 
+    # ── Three-layer context assembly (Layer 1 + Layer 2 hooks + Layer 3) ────────
     from config import get_agent_config
     config = get_agent_config()
-    ctx_manager = OrgContextManager(org.id)
-    enriched_prompt = ctx_manager.inject_into_prompt(config.system_prompt)
-
-    # Append AI-generated column descriptions to the system prompt
-    try:
-        from column_describer import get_descriptions_for_schema, build_descriptions_block
-        col_descs = get_descriptions_for_schema(org.id)
-        desc_block = build_descriptions_block(col_descs)
-        if desc_block:
-            enriched_prompt = enriched_prompt + "\n\n" + desc_block
-    except Exception as _cd_err:
-        logger.warning("column_describer inject failed: %s", _cd_err)
+    enriched_prompt = await assemble_context(
+        base_prompt=config.system_prompt,
+        org_id=org.id,
+        user_id=user.get("id", 0),
+        conn_str=conn_str,
+        schema_summary=schema_summary,
+    )
 
     # ── Cross-database federation (optional) ─────────────────────────────────
     fed_session = None
@@ -388,6 +385,18 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
                 history_id = h.id if h else None
              except Exception as ex:
                 logger.error(f"Failed to save history: {ex}")
+             # Layer 3 — update user profile from this query (fire-and-forget)
+             try:
+                 record_query_feedback(
+                     user_id=user["id"],
+                     org_id=org.id,
+                     query=request.query,
+                     sql=result.get("sql_query") or "",
+                     visualization=result.get("visualization"),
+                     response=result.get("text", ""),
+                 )
+             except Exception:
+                 pass
              # Track AI query activity
              try:
                  from auth import log_activity
@@ -447,20 +456,16 @@ async def stream_query(request: QueryRequest, org=Depends(get_current_org), user
 
     schema_summary = get_cached_schema_summary(conn_str)
 
+    # ── Three-layer context assembly (Layer 1 + Layer 2 hooks + Layer 3) ────────
     from config import get_agent_config
     config = get_agent_config()
-    ctx_manager = OrgContextManager(org.id)
-    enriched_prompt = ctx_manager.inject_into_prompt(config.system_prompt)
-
-    # Append AI-generated column descriptions to the system prompt
-    try:
-        from column_describer import get_descriptions_for_schema, build_descriptions_block
-        col_descs = get_descriptions_for_schema(org.id)
-        desc_block = build_descriptions_block(col_descs)
-        if desc_block:
-            enriched_prompt = enriched_prompt + "\n\n" + desc_block
-    except Exception as _cd_err:
-        logger.warning("column_describer inject failed: %s", _cd_err)
+    enriched_prompt = await assemble_context(
+        base_prompt=config.system_prompt,
+        org_id=org.id,
+        user_id=user.get("id", 0),
+        conn_str=conn_str,
+        schema_summary=schema_summary,
+    )
 
     # ── Cross-database federation (optional) ─────────────────────────────────
     stream_fed_session = None
@@ -564,6 +569,18 @@ async def stream_query(request: QueryRequest, org=Depends(get_current_org), user
                         result["query_id"] = h.id
                 except Exception as ex:
                     logger.error(f"Failed to save history: {ex}")
+                # Layer 3 — update user profile from streamed query (fire-and-forget)
+                try:
+                    record_query_feedback(
+                        user_id=user["id"],
+                        org_id=org.id,
+                        query=request.query,
+                        sql=result.get("sql_query") or "",
+                        visualization=result.get("visualization"),
+                        response=result.get("text", ""),
+                    )
+                except Exception:
+                    pass
 
             if request.session_id:
                 try:

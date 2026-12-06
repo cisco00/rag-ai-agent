@@ -69,6 +69,7 @@ from routers import notifications as notifications_router
 from routers import stream_sources as stream_sources_router
 from routers import workspaces as workspaces_router
 from routers import connectors as connectors_router
+from routers import user_profile as user_profile_router
 
 load_dotenv()
 
@@ -586,6 +587,7 @@ app.include_router(notifications_router.router,                      tags=["Noti
 app.include_router(stream_sources_router.router, prefix="/stream-sources", tags=["Stream Sources"])
 app.include_router(workspaces_router.router,     prefix="/workspaces",     tags=["Workspaces"])
 app.include_router(connectors_router.router,    prefix="/connectors",     tags=["Customer-Hosted Connector"])
+app.include_router(user_profile_router.router,                           tags=["User Profile"])
 
 
 @app.get("/")
