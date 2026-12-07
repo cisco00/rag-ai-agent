@@ -48,6 +48,9 @@ import { DataAccessManager } from './components/DataAccessManager';
 import { BusinessProfileSetup } from './components/BusinessProfileSetup';
 import NotificationCenter from './components/NotificationCenter';
 import { ApiKeyManager } from './components/ApiKeyManager';
+import { BIOverview } from './components/BIOverview';
+import { InvestigationsCenter } from './components/InvestigationsCenter';
+import { RecommendationsCenter } from './components/RecommendationsCenter';
 import { api, clearSession, getApiKey, getAccessToken, isDesktopMode } from '../lib/api';
 import { secureStorage } from '../lib/secureStorage';
 import { getLicenseManager, type LicenseManager } from '../lib/license';
@@ -105,7 +108,8 @@ function isTokenExpiredOrExpiring(token: string | null): boolean {
 type View = 'dashboard' | 'database' | 'management' | 'import' | 'query' | 'reports' |
   'scheduled' | 'transform' | 'analytics' | 'streaming' | 'settings' | 'branding' |
   'insights' | 'alerts' | 'boards' | 'profiler' | 'about' | 'admin' | 'integrations' | 'billing' |
-  'history' | 'templates' | 'schema' | 'sheets' | 'security' | 'permissions' | 'audit' | 'sso' | 'cloud-storage' | 'catalog' | 'quality' | 'notebook' | 'data-access' | 'business-profile' | 'setup' | 'api-keys';
+  'history' | 'templates' | 'schema' | 'sheets' | 'security' | 'permissions' | 'audit' | 'sso' | 'cloud-storage' | 'catalog' | 'quality' | 'notebook' | 'data-access' | 'business-profile' | 'setup' | 'api-keys' |
+  'bi-overview' | 'investigations' | 'recommendations';
 
 // What unauthenticated visitors see
 type PublicScreen = 'landing' | 'auth' | 'about';
@@ -570,6 +574,9 @@ export default function App() {
           {currentView === 'analytics' && (!desktop || !license || license.hasFeature('advanced_analytics') ? <AdvancedAnalytics apiKey={apiKey!} /> : <FeatureLockedMessage feature="Advanced Analytics" />)}
           {currentView === 'streaming' && <RealTimeStreaming apiKey={apiKey!} />}
           {currentView === 'insights' && (!desktop || !license || license.hasFeature('insights') ? <Insights /> : <FeatureLockedMessage feature="Insights" />)}
+          {currentView === 'bi-overview' && <BIOverview onNavigate={(v) => setCurrentView(v as View)} />}
+          {currentView === 'investigations' && <InvestigationsCenter />}
+          {currentView === 'recommendations' && <RecommendationsCenter />}
           {currentView === 'alerts' && <AlertsManager apiKey={apiKey!} />}
           {currentView === 'boards' && <DashboardsView apiKey={apiKey!} user={user} />}
           {currentView === 'profiler' && <DataProfiler apiKey={apiKey!} />}
