@@ -169,6 +169,9 @@ class InsightEngine:
     uses AI to explain anomalies, and stores results in the admin DB.
     """
 
+    # Anomaly severity threshold that automatically triggers an investigation
+    AUTO_INVESTIGATE_PCT = 25.0
+
     def __init__(
         self,
         db_manager,         # DatabaseManager for the org's data DB
@@ -177,13 +180,17 @@ class InsightEngine:
         threshold_pct: float = 10.0,
         lookback_days: int = 7,
         max_stored: int = 20,
+        conn_str: str = "",
+        schema_summary: str = "",
     ):
-        self.db            = db_manager
-        self.agent         = agent
-        self.org_id        = org_id
-        self.threshold_pct = threshold_pct
-        self.lookback_days = lookback_days
-        self.max_stored    = max_stored
+        self.db             = db_manager
+        self.agent          = agent
+        self.org_id         = org_id
+        self.threshold_pct  = threshold_pct
+        self.lookback_days  = lookback_days
+        self.max_stored     = max_stored
+        self.conn_str       = conn_str
+        self.schema_summary = schema_summary
         ensure_insight_tables()
 
     def close(self):
@@ -487,6 +494,7 @@ class InsightEngine:
             logger.error(
                 f"[InsightEngine] Failed to store insight for org {self.org_id}: {exc}"
             )
+        return insight_id
 
     def _send_insight_alert(
         self,
@@ -691,12 +699,49 @@ class InsightEngine:
                         f"changed {change_pct:.1f}% for org {self.org_id}"
                     )
                     explanation = self._explain_anomaly(metric, change_pct)
-                    self._store_insight(metric, change_pct, explanation)
+                    insight_id  = self._store_insight(metric, change_pct, explanation)
+
+                    # Auto-trigger deep investigation for high-severity anomalies
+                    if abs(change_pct) >= self.AUTO_INVESTIGATE_PCT and self.conn_str:
+                        self._trigger_auto_investigation(metric, change_pct, insight_id)
 
             except Exception as exc:
                 logger.warning(
                     f"[InsightEngine] Check failed for {metric}: {exc}"
                 )
+
+    def _trigger_auto_investigation(
+        self,
+        metric: dict,
+        change_pct: float,
+        insight_id: str,
+    ):
+        """
+        Kick off a background InvestigationOrchestrator for a high-severity anomaly.
+        Runs in a daemon thread so the watchdog loop is not blocked.
+        """
+        direction = "increased" if change_pct > 0 else "dropped"
+        question  = (
+            f"Why has '{metric['column']}' in table '{metric['table']}' "
+            f"{direction} by {abs(change_pct):.1f}%? "
+            f"Investigate the root cause, identify contributing factors, "
+            f"and recommend corrective actions."
+        )
+        try:
+            from investigation_orchestrator import InvestigationOrchestrator
+            inv_id = InvestigationOrchestrator.run_in_background(
+                org_id=self.org_id,
+                user_id=0,                   # system-triggered, no user
+                conn_str=self.conn_str,
+                question=question,
+                schema_summary=self.schema_summary,
+            )
+            logger.info(
+                f"[InsightEngine] Auto-investigation {inv_id} triggered for "
+                f"{metric['table']}.{metric['column']} ({change_pct:+.1f}%)"
+            )
+        except Exception as exc:
+            logger.warning(f"[InsightEngine] Auto-investigation trigger failed: {exc}")
 
     _SELECT_COLS = """
         id, metric_table, metric_column, change_pct, period,
