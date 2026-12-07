@@ -72,6 +72,7 @@ from routers import connectors as connectors_router
 from routers import user_profile as user_profile_router
 from routers import investigations as investigations_router
 from routers import recommendations as recommendations_router
+from routers import bi_overview as bi_overview_router
 
 load_dotenv()
 
@@ -595,6 +596,7 @@ app.include_router(connectors_router.router,    prefix="/connectors",     tags=[
 app.include_router(user_profile_router.router,                           tags=["User Profile"])
 app.include_router(investigations_router.router,                         tags=["Investigations"])
 app.include_router(recommendations_router.router,                        tags=["Recommendations"])
+app.include_router(bi_overview_router.router,                            tags=["BI Overview"])
 
 
 @app.get("/")
