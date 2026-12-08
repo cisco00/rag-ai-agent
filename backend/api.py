@@ -230,7 +230,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Vantage AI Agent API",
+    title="Vela Agent API",
     description="Production-ready RAG AI Agent platform API",
     version=get_current_version(),
     lifespan=lifespan,
@@ -507,7 +507,7 @@ else:
     if _ENVIRONMENT == "production":
         raise RuntimeError(
             "[CORS] CORS_ORIGINS must be set explicitly in production.\n"
-            "Example: CORS_ORIGINS=https://app.vantage.ai\n"
+            "Example: CORS_ORIGINS=https://app.vela.ai\n"
             "Refusing to start — an unconfigured CORS allowlist would silently "
             "break authentication for every user."
         )
@@ -604,7 +604,7 @@ async def root():
     """Root endpoint for health checks and API status."""
     return {
         "status": "online",
-        "message": "Vantage AI API is running",
+        "message": "Vela API is running",
         "version": get_current_version(),
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
@@ -759,7 +759,7 @@ async def event_stream_websocket(
     source_type = source["source_type"]   # 'kafka' or 'cdc_kafka'
     bootstrap   = details.get("bootstrap_servers", "localhost:9092")
     topic       = details.get("topic", "")
-    group_id    = details.get("group_id", f"vantage-ai-{org.id}-{source_id}")
+    group_id    = details.get("group_id", f"vela-ai-{org.id}-{source_id}")
 
     # ── Check aiokafka availability before accepting ───────────────────────────
     try:

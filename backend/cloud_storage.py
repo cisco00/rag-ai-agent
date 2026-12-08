@@ -40,7 +40,7 @@ def ensure_cloud_storage_tables() -> None:
             endpoint_url TEXT,
             access_key   TEXT     NOT NULL,
             secret_key   TEXT     NOT NULL,
-            path_prefix  TEXT     NOT NULL DEFAULT 'vantage-exports/',
+            path_prefix  TEXT     NOT NULL DEFAULT 'vela-exports/',
             is_active    INTEGER  NOT NULL DEFAULT 1,
             created_at   TEXT     NOT NULL DEFAULT (datetime('now')),
             updated_at   TEXT     NOT NULL DEFAULT (datetime('now'))
@@ -121,7 +121,7 @@ def upsert_storage_config(org_id: int, data: dict) -> dict:
         "endpoint_url": data.get("endpoint_url") or None,
         "access_key":   data["access_key"],
         "secret_key":   data["secret_key"],
-        "path_prefix":  data.get("path_prefix", "vantage-exports/").rstrip("/") + "/",
+        "path_prefix":  data.get("path_prefix", "vela-exports/").rstrip("/") + "/",
         "is_active":    int(data.get("is_active", True)),
         "now":          now,
     }
@@ -189,7 +189,7 @@ def upload_to_cloud(
 
     Returns:
         {
-          "file_key": "vantage-exports/2024-01-15/report.pdf",
+          "file_key": "vela-exports/2024-01-15/report.pdf",
           "bucket":   "my-bucket",
           "url":      "https://...",   # presigned URL valid 7 days
           "size":     12345,
@@ -202,7 +202,7 @@ def upload_to_cloud(
     if not cfg.get("is_active"):
         raise RuntimeError("Cloud storage is disabled for this organisation.")
 
-    prefix   = cfg.get("path_prefix", "vantage-exports/")
+    prefix   = cfg.get("path_prefix", "vela-exports/")
     date_str = datetime.now(timezone.utc).strftime("%Y/%m/%d")
     file_key = f"{prefix}{date_str}/{filename}"
 
@@ -297,13 +297,13 @@ def test_connection(org_id: int, cfg_override: Optional[dict] = None) -> dict:
     if not cfg:
         return {"ok": False, "message": "No cloud storage config found."}
 
-    test_key = f"{cfg.get('path_prefix', 'vantage-exports/')}connection-test.txt"
+    test_key = f"{cfg.get('path_prefix', 'vela-exports/')}connection-test.txt"
     try:
         client = _get_s3_client(cfg)
         client.put_object(
             Bucket=cfg["bucket"],
             Key=test_key,
-            Body=b"Vantage AI connection test",
+            Body=b"Vela connection test",
             ContentType="text/plain",
         )
         client.delete_object(Bucket=cfg["bucket"], Key=test_key)

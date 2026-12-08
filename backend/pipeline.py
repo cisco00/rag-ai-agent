@@ -1,5 +1,5 @@
 """
-pipeline.py — Data ingestion and transformation service layer for Vantage AI
+pipeline.py — Data ingestion and transformation service layer for Vela
 ────────────────────────────────────────────────────────────────────────────────
 Extracted from api.py to keep route handlers thin. All file upload, API import,
 incremental load, and transformation logic lives here.

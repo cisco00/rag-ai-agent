@@ -464,14 +464,14 @@ async def connector_websocket(
     Persistent outbound WebSocket connection from the customer connector.
 
     Message protocol (JSON):
-      Connector → Vantage:
+      Connector → Vela:
         {"type": "auth",        "connector_uuid": "...", "credential": "..."}
         {"type": "heartbeat"}
         {"type": "schema",      "data": {...}}
         {"type": "query_result","query_id": "...", "columns": [...], "rows": [[...]]}
         {"type": "query_error", "query_id": "...", "error": "..."}
 
-      Vantage → Connector:
+      Vela → Connector:
         {"type": "auth_ok"}
         {"type": "execute_query", "query_id": "...", "sql": "...", "max_rows": N}
         {"type": "cancel_query",  "query_id": "..."}

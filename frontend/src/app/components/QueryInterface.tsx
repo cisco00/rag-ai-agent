@@ -447,8 +447,8 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
 
       // Use SSE streaming endpoint
       const baseUrl = (window as any).__VANTAGE_API_URL__ || import.meta.env.VITE_API_URL || 'http://localhost:8000';
-      const accessToken = localStorage.getItem('vantage_access_token');
-      const apiKey = localStorage.getItem('vantage_api_key');
+      const accessToken = localStorage.getItem('vela_access_token');
+      const apiKey = localStorage.getItem('vela_api_key');
 
       const body = JSON.stringify({
         query: queryText,
@@ -947,7 +947,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
                   {message.role === 'assistant' && (
                     <div className="flex items-center gap-2 mb-2 md:mb-3">
                       <BarChart3 className="size-4 md:size-5 text-blue-600" />
-                      <span className="font-bold text-sm md:text-base text-gray-900">Vantage AI</span>
+                      <span className="font-bold text-sm md:text-base text-gray-900">Vela</span>
                     </div>
                   )}
 

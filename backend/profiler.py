@@ -1,5 +1,5 @@
 """
-profiler.py — Column-level data profiling for Vantage AI
+profiler.py — Column-level data profiling for Vela
 ────────────────────────────────────────────────────────────────────────────────
 For each column in a table, computes:
   - null_count / null_pct

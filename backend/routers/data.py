@@ -494,10 +494,10 @@ New Username: {request.new_user}
 New Password: {request.new_password}
 
 You can now use these credentials to connect external tools.
-The Vantage AI Agent is already configured to use this connection.
+The Vela Agent is already configured to use this connection.
 
 Regards,
-Vantage AI Team
+Vela Team
 """
             try:
                 send_email_mock(recipient_email, subject, body.strip())

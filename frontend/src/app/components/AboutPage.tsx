@@ -76,7 +76,7 @@ export function AboutPage() {
             <span className="text-blue-600">Without Learning Complex Tools</span>
           </h1>
           <p className="text-xl text-gray-600 mb-8 max-w-3xl mx-auto">
-            Vantage AI lets you analyze your business data by simply asking questions in plain English.
+            Vela lets you analyze your business data by simply asking questions in plain English.
             No spreadsheets, no formulas, no technical expertise required.
           </p>
           <div className="relative max-w-5xl mx-auto">
@@ -150,7 +150,7 @@ export function AboutPage() {
         <div className="max-w-7xl mx-auto">
           <div className="text-center mb-16">
             <h2 className="text-4xl font-bold text-gray-900 mb-4">Built for Every Team</h2>
-            <p className="text-xl text-gray-600">Whether you're in sales, marketing, or operations, Vantage AI works for you.</p>
+            <p className="text-xl text-gray-600">Whether you're in sales, marketing, or operations, Vela works for you.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {useCases.map((useCase, index) => (
@@ -167,7 +167,7 @@ export function AboutPage() {
       <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gray-50">
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-12">
-            <h2 className="text-4xl font-bold text-gray-900 mb-4">Why Choose Vantage AI?</h2>
+            <h2 className="text-4xl font-bold text-gray-900 mb-4">Why Choose Vela?</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {benefits.map((benefit, index) => (
@@ -184,7 +184,7 @@ export function AboutPage() {
       <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-600 to-indigo-700 mb-8">
         <div className="max-w-4xl mx-auto text-center">
           <h2 className="text-4xl md:text-5xl font-bold text-white mb-6">Ready to Transform Your Data Into Insights?</h2>
-          <p className="text-xl text-blue-100 mb-8">Join thousands of teams who've simplified their analytics with Vantage AI.</p>
+          <p className="text-xl text-blue-100 mb-8">Join thousands of teams who've simplified their analytics with Vela.</p>
           <p className="text-blue-100">No credit card required • Free 14-day trial • Cancel anytime</p>
         </div>
       </section>

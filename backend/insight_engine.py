@@ -1,5 +1,5 @@
 """
-Proactive Insight Engine for Vantage AI
+Proactive Insight Engine for Vela
 ────────────────────────────────────────────────────────────────────────────────
 Automatically detects anomalies and metric changes in org databases,
 then uses the AI agent to explain WHY — surfacing insights proactively

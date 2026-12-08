@@ -1,5 +1,5 @@
 """
-schemas.py — Centralized Pydantic models for the Vantage AI API.
+schemas.py — Centralized Pydantic models for the Vela API.
 """
 
 from pydantic import BaseModel, field_validator

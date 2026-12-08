@@ -148,11 +148,11 @@ async def initiate_domain_verification(
         token = auth_module.initiate_domain_verification(0, body.domain)
         return {
             "domain": body.domain.lower().strip(),
-            "txt_record_name": f"_vantage-verify.{body.domain.lower().strip()}",
+            "txt_record_name": f"_vela-verify.{body.domain.lower().strip()}",
             "txt_record_value": token,
             "instructions": (
                 f"Add a TXT record to your DNS:\n"
-                f"  Name:  _vantage-verify.{body.domain.lower().strip()}\n"
+                f"  Name:  _vela-verify.{body.domain.lower().strip()}\n"
                 f"  Value: {token}\n"
                 f"DNS changes can take up to 48 hours to propagate. "
                 f"This token expires in 7 days."

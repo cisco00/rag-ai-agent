@@ -71,7 +71,7 @@ export function WorkspaceSwitcher({ currentWorkspaceId, collapsed, onSwitch, onC
                 workspace_id: ws.id,
             });
             // Replace the access token so the next request uses the new workspace scope
-            secureStorage.setItem('vantage_access_token', res.access_token);
+            secureStorage.setItem('vela_access_token', res.access_token);
             setCurrent(ws);
             setOpen(false);
             if (onSwitch) {

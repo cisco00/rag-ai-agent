@@ -159,7 +159,7 @@ function ChangelogModal({
             </div>
             <div>
               <h2 className="font-black text-slate-900">
-                Vantage AI v{status.latest_version}
+                Vela v{status.latest_version}
               </h2>
               <p className="text-xs text-slate-500">
                 Update from v{status.current_version}
@@ -335,7 +335,7 @@ export function UpdateBanner({ user, desktop = false }: UpdateBannerProps) {
     try {
       const data = await api.get<UpdateStatus>('/admin/updates/status');
       setStatus(data);
-      const sessionDismissed = sessionStorage.getItem('vantage_update_dismissed');
+      const sessionDismissed = sessionStorage.getItem('vela_update_dismissed');
       if (
         sessionDismissed === data.latest_version ||
         data.dismissed_version === data.latest_version
@@ -365,7 +365,7 @@ export function UpdateBanner({ user, desktop = false }: UpdateBannerProps) {
     setVisible(false);
     setTimeout(() => {
       setDismissed(true);
-      sessionStorage.setItem('vantage_update_dismissed', status.latest_version);
+      sessionStorage.setItem('vela_update_dismissed', status.latest_version);
       api.post(`/admin/updates/dismiss?version=${encodeURIComponent(status.latest_version)}`).catch(() => {});
     }, 300);
   };
@@ -408,7 +408,7 @@ export function UpdateBanner({ user, desktop = false }: UpdateBannerProps) {
                 <ArrowUpCircle size={18} />
               </div>
               <p className="text-sm font-bold text-amber-900 truncate">
-                Vantage AI v{status.latest_version} is available
+                Vela v{status.latest_version} is available
                 <span className="font-normal text-amber-700 ml-1.5">
                   — You're on v{status.current_version}
                 </span>

@@ -157,7 +157,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
                 <Sparkles size={32} />
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-white">Welcome to Vantage AI</h1>
+                <h1 className="text-2xl font-bold text-white">Welcome to Vela</h1>
                 <p className="mt-2 text-slate-400">Your AI-powered analytics platform, running locally on your machine.</p>
               </div>
               <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg px-4 py-3 text-sm text-amber-300">
@@ -178,7 +178,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
             <div className="space-y-5">
               <div>
                 <h2 className="text-xl font-bold text-white">Choose Your LLM Provider</h2>
-                <p className="mt-1 text-sm text-slate-400">Vantage AI needs an LLM to power its analytics engine.</p>
+                <p className="mt-1 text-sm text-slate-400">Vela needs an LLM to power its analytics engine.</p>
               </div>
               <div className="space-y-2">
                 {LLM_PROVIDERS.map(p => (
@@ -313,14 +313,14 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
               <div>
                 <h2 className="text-2xl font-bold text-white">You're All Set!</h2>
                 <p className="mt-2 text-slate-400">
-                  Vantage AI is configured with <strong className="text-white">{selectedProvider.label}</strong> and ready to analyze your data.
+                  Vela is configured with <strong className="text-white">{selectedProvider.label}</strong> and ready to analyze your data.
                 </p>
               </div>
               <button
                 onClick={onComplete}
                 className="w-full py-3 px-6 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl transition-colors"
               >
-                Launch Vantage AI
+                Launch Vela
               </button>
             </div>
           )}

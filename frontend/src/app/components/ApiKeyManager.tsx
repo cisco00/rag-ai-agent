@@ -134,7 +134,7 @@ export function ApiKeyManager() {
           <div>
             <h1 className="text-2xl font-black text-gray-900">API Key</h1>
             <p className="text-sm text-gray-500">
-              Use this key to query Vantage AI programmatically from any HTTP client.
+              Use this key to query Vela programmatically from any HTTP client.
             </p>
           </div>
         </div>

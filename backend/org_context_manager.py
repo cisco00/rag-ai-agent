@@ -1,5 +1,5 @@
 """
-Organization Context Manager for Vantage AI
+Organization Context Manager for Vela
 ────────────────────────────────────────────────────────────────────────────────
 Gives the AI persistent memory of your organization's business terminology,
 metric definitions, and data rules. Context is injected into every LLM call

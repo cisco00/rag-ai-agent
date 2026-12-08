@@ -49,7 +49,7 @@ export function ExportModal({ message, onClose, apiKey }: ExportModalProps) {
     setError('');
 
     try {
-      const requestApiKey = apiKey || localStorage.getItem('vantage_api_key') || '';
+      const requestApiKey = apiKey || localStorage.getItem('vela_api_key') || '';
       const apiBase =
         (window as any).__VANTAGE_API_URL__ ||
         (import.meta as any).env?.VITE_API_URL ||

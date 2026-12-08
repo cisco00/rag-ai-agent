@@ -1,5 +1,5 @@
 """
-email_service.py — Vantage AI SMTP Email Service
+email_service.py — Vela SMTP Email Service
 ─────────────────────────────────────────────────
 Replaces send_email_mock with a real SMTP sender + HTML templates.
 
@@ -9,7 +9,7 @@ Required env vars:
     SMTP_USER       sender address / login
     SMTP_PASS       password or app-specific password
     EMAIL_FROM      display address, defaults to SMTP_USER
-    EMAIL_FROM_NAME display name, default "Vantage AI"
+    EMAIL_FROM_NAME display name, default "Vela"
     APP_URL         frontend URL for links in emails
 
 Optional:
@@ -36,7 +36,7 @@ SMTP_USER     = os.getenv("SMTP_USER", "")
 SMTP_PASS     = os.getenv("SMTP_PASS", "")
 SMTP_USE_SSL  = os.getenv("SMTP_USE_SSL", "false").lower() == "true"
 EMAIL_FROM    = os.getenv("EMAIL_FROM", SMTP_USER)
-EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Vantage AI")
+EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Vela")
 APP_URL       = os.getenv("APP_URL", "https://your-app.com")
 
 # ── Base HTML template ────────────────────────────────────────────────────────
@@ -57,7 +57,7 @@ def _base_html(title: str, body_html: str) -> str:
         <!-- Header -->
         <tr><td style="background:linear-gradient(135deg,#2563eb,#4f46e5);padding:32px 40px;">
           <h1 style="margin:0;color:#fff;font-size:24px;font-weight:700;letter-spacing:-.5px;">
-            &#9698; Vantage AI
+            &#9698; Vela
           </h1>
         </td></tr>
 
@@ -69,7 +69,7 @@ def _base_html(title: str, body_html: str) -> str:
         <!-- Footer -->
         <tr><td style="background:#f8fafc;padding:24px 40px;border-top:1px solid #e2e8f0;">
           <p style="margin:0;color:#94a3b8;font-size:12px;text-align:center;">
-            &copy; 2026 Vantage AI &middot; You received this because you have an account on
+            &copy; 2026 Vela &middot; You received this because you have an account on
             <a href="{APP_URL}" style="color:#2563eb;text-decoration:none;">{APP_URL}</a>
           </p>
         </td></tr>
@@ -167,8 +167,8 @@ def send_email_mock(to_email: str, subject: str, body: str) -> bool:
 
 def send_welcome_email(to_email: str, org_name: str, api_key: str) -> bool:
     """Sent after an org is registered."""
-    html = _base_html("Welcome to Vantage AI", f"""
-        {_h2("Welcome to Vantage AI! 🎉")}
+    html = _base_html("Welcome to Vela", f"""
+        {_h2("Welcome to Vela! 🎉")}
         {_p(f"Your organisation <strong>{org_name}</strong> is ready. Here's your API key — save it somewhere safe.")}
         {_box(api_key)}
         {_p("You'll need this key to configure integrations and for API access.")}
@@ -176,13 +176,13 @@ def send_welcome_email(to_email: str, org_name: str, api_key: str) -> bool:
         {_p('<span style="color:#94a3b8;font-size:13px;">Never share your API key publicly.</span>')}
     """)
     text = (
-        f"Welcome to Vantage AI!\n\n"
+        f"Welcome to Vela!\n\n"
         f"Your organisation '{org_name}' is ready.\n\n"
         f"API Key: {api_key}\n\n"
         f"Dashboard: {APP_URL}\n\n"
         f"Never share your API key publicly."
     )
-    return send_email(to_email, f"Welcome to Vantage AI — {org_name}", html, text)
+    return send_email(to_email, f"Welcome to Vela — {org_name}", html, text)
 
 
 def send_invite_email(
@@ -198,17 +198,17 @@ def send_invite_email(
     footer_text = '<span style="color:#94a3b8;font-size:13px;">This link expires in 7 days. If you didn\'t expect this, you can safely ignore it.</span>'
     html = _base_html(f"You're invited to {org_name}", f"""
         {_h2(f"You've been invited to {org_name}")}
-        {_p(f"You've been invited by {inviter} to join <strong>{org_name}</strong> on Vantage AI as a <strong>{role_label}</strong>.")}
+        {_p(f"You've been invited by {inviter} to join <strong>{org_name}</strong> on Vela as a <strong>{role_label}</strong>.")}
         {_btn("Accept Invitation", invite_url)}
         {_p(footer_text)}
     """)
     text = (
-        f"You've been invited to {org_name} on Vantage AI.\n\n"
+        f"You've been invited to {org_name} on Vela.\n\n"
         f"Role: {role_label}\n\n"
         f"Accept your invitation:\n{invite_url}\n\n"
         f"This link expires in 7 days."
     )
-    return send_email(to_email, f"You're invited to {org_name} on Vantage AI", html, text)
+    return send_email(to_email, f"You're invited to {org_name} on Vela", html, text)
 
 
 def send_password_reset_email(to_email: str, reset_url: str) -> bool:
@@ -216,16 +216,16 @@ def send_password_reset_email(to_email: str, reset_url: str) -> bool:
     footer_text = '<span style="color:#94a3b8;font-size:13px;">This link expires in 1 hour. If you didn\'t request a password reset, you can safely ignore this email — your password won\'t change.</span>'
     html = _base_html("Reset your password", f"""
         {_h2("Reset your password")}
-        {_p("We received a request to reset your Vantage AI password. Click the button below to choose a new one.")}
+        {_p("We received a request to reset your Vela password. Click the button below to choose a new one.")}
         {_btn("Reset Password", reset_url)}
         {_p(footer_text)}
     """)
     text = (
-        f"Reset your Vantage AI password:\n{reset_url}\n\n"
+        f"Reset your Vela password:\n{reset_url}\n\n"
         f"This link expires in 1 hour.\n"
         f"If you didn't request this, ignore this email."
     )
-    return send_email(to_email, "Reset your Vantage AI password", html, text)
+    return send_email(to_email, "Reset your Vela password", html, text)
 
 
 def send_alert_email(
@@ -290,7 +290,7 @@ def send_scheduled_report_email(
         f"{analysis}\n\n"
         f"Dashboard: {APP_URL}"
     )
-    return send_email(to_email, f"📊 {freq_label} Report — Vantage AI", html, text)
+    return send_email(to_email, f"📊 {freq_label} Report — Vela", html, text)
 
 
 # ── Attachment support ────────────────────────────────────────────────────────

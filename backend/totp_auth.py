@@ -43,7 +43,7 @@ def ensure_totp_columns() -> None:
 
 # ── TOTP helpers ───────────────────────────────────────────────────────────────
 
-APP_NAME = "Vantage AI"
+APP_NAME = "Vela"
 
 
 def generate_secret() -> str:

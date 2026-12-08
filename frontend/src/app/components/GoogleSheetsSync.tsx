@@ -94,7 +94,7 @@ async function launchOAuthPopup(): Promise<GoogleTokens> {
     // that null out window.opener before the callback page runs)
     let bc: BroadcastChannel | null = null;
     try {
-      bc = new BroadcastChannel('vantage-google-oauth');
+      bc = new BroadcastChannel('vela-google-oauth');
       bc.onmessage = (e: MessageEvent) => handleOAuthMsg(e.data);
     } catch (_) { /* BroadcastChannel not supported */ }
 
@@ -124,9 +124,9 @@ function CreateSyncModal({ tokens, initialQuery, onCreated, onClose }: CreateSyn
   const [name, setName] = useState(initialQuery ? initialQuery.slice(0, 50) : '');
   const [query, setQuery] = useState(initialQuery || '');
   const [sheetMode, setSheetMode] = useState<'new' | 'existing'>('new');
-  const [sheetName, setSheetName] = useState('Vantage Data');
+  const [sheetName, setSheetName] = useState('Vela Data');
   const [spreadsheetId, setSpreadsheetId] = useState('');
-  const [worksheetName, setWorksheetName] = useState('Vantage Sync');
+  const [worksheetName, setWorksheetName] = useState('Vela Sync');
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -136,7 +136,7 @@ function CreateSyncModal({ tokens, initialQuery, onCreated, onClose }: CreateSyn
       const body: any = {
         name: name.trim(),
         query_text: query.trim(),
-        worksheet_name: worksheetName.trim() || 'Vantage Sync',
+        worksheet_name: worksheetName.trim() || 'Vela Sync',
         access_token:  tokens.access_token,
         refresh_token: tokens.refresh_token,
       };
@@ -201,7 +201,7 @@ function CreateSyncModal({ tokens, initialQuery, onCreated, onClose }: CreateSyn
 
           <div>
             <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Worksheet / Tab Name</label>
-            <input value={worksheetName} onChange={e => setWorksheetName(e.target.value)} placeholder="Vantage Sync"
+            <input value={worksheetName} onChange={e => setWorksheetName(e.target.value)} placeholder="Vela Sync"
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 outline-none" />
           </div>
         </div>

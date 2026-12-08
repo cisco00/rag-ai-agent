@@ -242,7 +242,7 @@ export function EmbedView({ mode, token }: EmbedViewProps) {
 
         {/* Powered-by footer */}
         <div className={`px-5 py-2 border-t ${borderCl} text-center`}>
-          <span className={`text-[10px] ${subCl}`}>Powered by Vantage AI</span>
+          <span className={`text-[10px] ${subCl}`}>Powered by Vela</span>
         </div>
       </div>
     );

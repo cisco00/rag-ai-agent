@@ -27,7 +27,7 @@ export type GatedFeature =
   | 'unlimited_dashboards';
 
 const TRIAL_DAYS = 30;
-const STORAGE_PREFIX = 'vantage_desktop_';
+const STORAGE_PREFIX = 'vela_desktop_';
 
 // Simple license key validation (offline, no server needed for beta)
 // Format: VANTAGE-XXXX-XXXX-XXXX where X is alphanumeric

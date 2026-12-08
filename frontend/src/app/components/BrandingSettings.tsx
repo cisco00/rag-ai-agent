@@ -91,7 +91,7 @@ export function BrandingSettings({ onBrandingChange }: BrandingSettingsProps) {
             console.warn('Branding API not available, saving to localStorage only.');
         }
         // Always apply to UI immediately
-        localStorage.setItem('vantage_branding', JSON.stringify(form));
+        localStorage.setItem('vela_branding', JSON.stringify(form));
         onBrandingChange(form);
         setSaved(true);
         setSaving(false);

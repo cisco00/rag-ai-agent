@@ -1,5 +1,5 @@
 """
-query_templates.py — Saved Queries / Query Templates for Vantage AI
+query_templates.py — Saved Queries / Query Templates for Vela
 
 Templates store a natural-language query with optional {param} placeholders.
 Before running, the user fills in the parameter values and the placeholders

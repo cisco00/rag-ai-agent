@@ -113,7 +113,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-2">
               <BarChart3 className="size-8 text-blue-600" />
-              <span className="text-2xl font-bold text-gray-900">Vantage AI</span>
+              <span className="text-2xl font-bold text-gray-900">Vela</span>
             </div>
             <button
               onClick={onGetStarted}
@@ -140,7 +140,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
           </h1>
           
           <p className="text-xl text-gray-600 mb-8 max-w-3xl mx-auto">
-            Vantage AI lets you analyze your business data by simply asking questions in plain English. 
+            Vela lets you analyze your business data by simply asking questions in plain English. 
             No spreadsheets, no formulas, no technical expertise required.
           </p>
 
@@ -230,7 +230,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
         <div className="max-w-7xl mx-auto">
           <div className="text-center mb-16">
             <h2 className="text-4xl font-bold text-gray-900 mb-4">Built for Every Team</h2>
-            <p className="text-xl text-gray-600">Whether you're in sales, marketing, or operations, Vantage AI works for you.</p>
+            <p className="text-xl text-gray-600">Whether you're in sales, marketing, or operations, Vela works for you.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {useCases.map((useCase, index) => (
@@ -247,7 +247,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
       <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gray-50">
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-12">
-            <h2 className="text-4xl font-bold text-gray-900 mb-4">Why Choose Vantage AI?</h2>
+            <h2 className="text-4xl font-bold text-gray-900 mb-4">Why Choose Vela?</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {benefits.map((benefit, index) => (
@@ -264,7 +264,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
       <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-600 to-indigo-700">
         <div className="max-w-4xl mx-auto text-center">
           <h2 className="text-4xl md:text-5xl font-bold text-white mb-6">Ready to Transform Your Data Into Insights?</h2>
-          <p className="text-xl text-blue-100 mb-8">Join thousands of teams who've simplified their analytics with Vantage AI.</p>
+          <p className="text-xl text-blue-100 mb-8">Join thousands of teams who've simplified their analytics with Vela.</p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center mb-8">
             <button onClick={onGetStarted} className="px-8 py-4 bg-white text-blue-600 rounded-xl hover:bg-gray-100 transition-colors font-medium text-lg flex items-center justify-center gap-2">
               Start Your Free Trial <ArrowRight className="size-5" />
@@ -281,7 +281,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <BarChart3 className="size-6 text-blue-500" />
-                <span className="text-xl font-bold text-white">Vantage AI</span>
+                <span className="text-xl font-bold text-white">Vela</span>
               </div>
               <p className="text-sm">Making analytics accessible to everyone, everywhere.</p>
             </div>
@@ -305,7 +305,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
             </div>
           </div>
           <div className="border-t border-gray-800 pt-8 text-sm text-center">
-            <p>© 2026 Vantage AI. All rights reserved.</p>
+            <p>© 2026 Vela. All rights reserved.</p>
           </div>
         </div>
       </footer>

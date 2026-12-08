@@ -233,7 +233,7 @@ export function SharedDashboard({ token }: SharedDashboardProps) {
 
       {/* Footer */}
       <footer className="text-center py-6 text-xs text-slate-400">
-        Powered by Vantage AI · Read-only view
+        Powered by Vela · Read-only view
       </footer>
     </div>
   );

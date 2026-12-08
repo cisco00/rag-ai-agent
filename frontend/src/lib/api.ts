@@ -18,15 +18,15 @@ export const isDesktopMode = (): boolean =>
 const getBaseUrl = (): string =>
   window.__VANTAGE_API_URL__ || import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
-export const getApiKey = () => secureStorage.getItem('vantage_api_key');
-export const getAccessToken = () => secureStorage.getItem('vantage_access_token');
+export const getApiKey = () => secureStorage.getItem('vela_api_key');
+export const getAccessToken = () => secureStorage.getItem('vela_access_token');
 
 export const clearSession = () => {
-  secureStorage.removeItem('vantage_api_key');
-  secureStorage.removeItem('vantage_access_token');
-  secureStorage.removeItem('vantage_refresh_token');
-  localStorage.removeItem('vantage_user');
-  localStorage.removeItem('vantage_branding');
+  secureStorage.removeItem('vela_api_key');
+  secureStorage.removeItem('vela_access_token');
+  secureStorage.removeItem('vela_refresh_token');
+  localStorage.removeItem('vela_user');
+  localStorage.removeItem('vela_branding');
 };
 
 /**
@@ -43,7 +43,7 @@ async function tryRefreshToken(): Promise<string | null> {
   // a new one (which would race against the token rotation).
   if (_refreshInFlight) return _refreshInFlight;
 
-  const refreshToken = secureStorage.getItem('vantage_refresh_token');
+  const refreshToken = secureStorage.getItem('vela_refresh_token');
   if (!refreshToken) {
     console.warn('[api] No refresh token available.');
     return null;
@@ -71,11 +71,11 @@ async function tryRefreshToken(): Promise<string | null> {
         return null;
       }
 
-      secureStorage.setItem('vantage_access_token', data.access_token);
+      secureStorage.setItem('vela_access_token', data.access_token);
       // The backend rotates the refresh token on every use — save the new one
       // so subsequent refreshes don't use the now-invalidated old token.
       if (data.refresh_token) {
-        secureStorage.setItem('vantage_refresh_token', data.refresh_token);
+        secureStorage.setItem('vela_refresh_token', data.refresh_token);
       }
       console.log('[api] Token successfully refreshed.');
       return data.access_token;

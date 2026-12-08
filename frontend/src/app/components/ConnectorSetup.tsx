@@ -379,7 +379,7 @@ function SetupWizard({ onDone }: { onDone: () => void }) {
   const [issuing, setIssuing] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
 
-  const apiUrl = window.__VANTAGE_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'https://api.your-vantage-domain.com';
+  const apiUrl = window.__VELA_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'https://api.your-vela-domain.com';
 
   const issueToken = async () => {
     setIssuing(true);
@@ -396,7 +396,7 @@ function SetupWizard({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const envFile = `# .env — Vantage AI Connector configuration
+  const envFile = `# .env — Vela Connector configuration
 # NEVER commit this file to source control.
 
 VANTAGE_API_URL=${apiUrl}
@@ -420,20 +420,20 @@ QUERY_TIMEOUT=60
 LOG_LEVEL=INFO`;
 
   const dockerRun = `docker run -d \\
-  --name vantage-connector \\
+  --name vela-connector \\
   --restart unless-stopped \\
   --env-file .env \\
-  -v vantage-data:/data \\
+  -v vela-data:/data \\
   -p 127.0.0.1:8080:8080 \\
   --security-opt no-new-privileges:true \\
-  vantageai/connector:latest`;
+  velaai/connector:latest`;
 
   const dockerCompose = `# docker-compose.yml
 version: "3.9"
 services:
   connector:
-    image: vantageai/connector:latest
-    container_name: vantage-connector
+    image: velaai/connector:latest
+    container_name: vela-connector
     restart: unless-stopped
     env_file: .env
     volumes:
@@ -488,7 +488,7 @@ volumes:
                 <p className="text-sm font-semibold text-white mb-1">Customer-Hosted — Database credentials remain in your environment.</p>
                 <p className="text-sm text-gray-400">
                   The connector runs inside your own cloud, VPC, or on-premises infrastructure.
-                  It initiates an encrypted outbound WebSocket to Vantage AI — your database
+                  It initiates an encrypted outbound WebSocket to Vela — your database
                   is never exposed to the public internet, and no credentials are ever sent to us.
                 </p>
               </div>
@@ -513,7 +513,7 @@ volumes:
             <p className="font-medium text-gray-300">How it works:</p>
             <ol className="list-decimal list-inside space-y-1 text-gray-500">
               <li>Generate a one-time registration token below.</li>
-              <li>Deploy the Vantage connector Docker image in your environment.</li>
+              <li>Deploy the Vela connector Docker image in your environment.</li>
               <li>Set the token and your database credentials in the connector's .env file.</li>
               <li>The connector registers itself, establishes the encrypted connection, and discovers your schema.</li>
             </ol>
@@ -588,7 +588,7 @@ volumes:
 
           <div className="space-y-4">
             <Section title="1. Create your .env file" icon={FileText}>
-              <p className="text-xs text-gray-500 mb-2">Fill in your database credentials. This file stays in your environment — never sent to Vantage AI.</p>
+              <p className="text-xs text-gray-500 mb-2">Fill in your database credentials. This file stays in your environment — never sent to Vela.</p>
               <CodeBlock code={envFile} />
             </Section>
 
@@ -1276,8 +1276,8 @@ function PolicyTab({ connector }: { connector: Connector }) {
 
       <div className="space-y-3">
         {([
-          { key: 'allow_schema_transfer', label: 'Allow schema metadata transfer', desc: 'Permit table/column info to be sent to Vantage AI.' },
-          { key: 'allow_query_results',   label: 'Allow query result transfer',    desc: 'Permit query results to be returned to Vantage AI.' },
+          { key: 'allow_schema_transfer', label: 'Allow schema metadata transfer', desc: 'Permit table/column info to be sent to Vela.' },
+          { key: 'allow_query_results',   label: 'Allow query result transfer',    desc: 'Permit query results to be returned to Vela.' },
           { key: 'allow_ai_analysis',     label: 'Allow AI analysis of results',   desc: 'Allow query results to be used for AI insights and charts.' },
           { key: 'metadata_only_mode',    label: 'Metadata-only mode',             desc: 'Inspect schema structure only — no table contents transferred.' },
         ] as const).map(({ key, label, desc }) => (

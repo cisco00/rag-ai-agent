@@ -45,7 +45,7 @@ class StorageConfigIn(BaseModel):
     endpoint_url: Optional[str] = None   # MinIO/B2/R2 custom endpoint
     access_key:   str
     secret_key:   str
-    path_prefix:  str  = "vantage-exports/"
+    path_prefix:  str  = "vela-exports/"
     is_active:    bool = True
 
 
@@ -152,7 +152,7 @@ async def export_to_cloud(
     if export_type not in ext_map:
         raise HTTPException(status_code=400, detail=f"Unsupported export type: {export_type}")
 
-    filename = body.filename or f"vantage-export-{now_str}.{ext_map[export_type]}"
+    filename = body.filename or f"vela-export-{now_str}.{ext_map[export_type]}"
     content_type = ct_map[export_type]
 
     # ── Build the file bytes ──────────────────────────────────────────────────

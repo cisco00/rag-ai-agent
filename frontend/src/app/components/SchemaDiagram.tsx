@@ -93,7 +93,7 @@ interface SchemaDiagramProps {
 const NODE_W       = 210;
 const HEADER_H     = 38;
 const ROW_H        = 24;
-const LAYOUT_KEY   = 'vantage-schema-layout-v3';
+const LAYOUT_KEY   = 'vela-schema-layout-v3';
 
 function colBadge(type: string) {
   const t = type.toLowerCase();

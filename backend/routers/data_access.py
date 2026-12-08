@@ -1,7 +1,7 @@
 """
 routers/data_access.py — Data Access Permission Dialog
 
-Implements the approval workflow from the Vantage AI Read-Only Database
+Implements the approval workflow from the Vela Read-Only Database
 Access and Data Replication Architecture spec:
   POST   /data-access/request              — analyst submits a request
   GET    /data-access/requests             — admin lists all requests

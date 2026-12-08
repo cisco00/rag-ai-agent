@@ -95,7 +95,7 @@ async def provision_org_database(org_name: str, api_key: str) -> Optional[str]:
 
     safe_name = "".join(c for c in org_name.lower() if c.isalnum())[:10]
     unique_suffix = api_key[:8]
-    new_db_name = f"vantage_{safe_name}_{unique_suffix}"
+    new_db_name = f"vela_{safe_name}_{unique_suffix}"
     new_user = f"user_{safe_name}_{unique_suffix}"
 
     alphabet = string.ascii_letters + string.digits
@@ -215,13 +215,13 @@ async def login_route(request: Request, payload: LoginRequest, response: Respons
 @router.post("/logout")
 async def logout_route(
     response: Response,
-    vantage_refresh_token: Optional[str] = Cookie(None),  # C-4 fix: read cookie
+    vela_refresh_token: Optional[str] = Cookie(None),  # C-4 fix: read cookie
 ):
     """Log out a user and invalidate the server-side refresh token."""
     # C-4 fix: delete the token from the DB so stolen tokens cannot be reused
-    if vantage_refresh_token:
+    if vela_refresh_token:
         try:
-            auth_module.logout_user(vantage_refresh_token)
+            auth_module.logout_user(vela_refresh_token)
         except Exception:
             pass  # already expired or missing — still clear cookies
     auth_module._clear_auth_cookies(response)
@@ -292,7 +292,7 @@ async def invite_user_route(request: InviteRequest,
             from email_service import APP_URL
             invite_url = f"{APP_URL}/accept-invite?token={token}"
             org = get_org_by_id(user["org_id"])
-            org_name = org.name if org else "Vantage AI"
+            org_name = org.name if org else "Vela"
             invited_by_name = user.get("display_name") or user.get("email") or None
             send_invite_email(
                 to_email=request.email,

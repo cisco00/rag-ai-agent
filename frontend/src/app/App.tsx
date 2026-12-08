@@ -122,9 +122,9 @@ interface Branding {
 }
 
 const DEFAULT_BRANDING: Branding = {
-  org_name: 'Vantage AI',
-  tagline: 'Analytics Portal',
-  primary_color: '#2563eb',
+  org_name: 'Vela',
+  tagline: 'AI Analytics',
+  primary_color: '#3D8EFF',
   logo_url: '',
 };
 
@@ -142,7 +142,7 @@ export default function App() {
   const [accessToken, setAccessToken] = useState<string | null>(getAccessToken());
   const [user, setUser] = useState<any>(() => {
     try {
-      const saved = secureStorage.getItem('vantage_user') ?? localStorage.getItem('vantage_user');
+      const saved = secureStorage.getItem('vela_user') ?? localStorage.getItem('vela_user');
       return saved ? JSON.parse(saved) : null;
     } catch { return null; }
   });
@@ -162,7 +162,7 @@ export default function App() {
   const [unseenAlertCount, setUnseenAlertCount] = useState(0);
   const [branding, setBranding] = useState<Branding>(() => {
     try {
-      const saved = localStorage.getItem('vantage_branding');
+      const saved = localStorage.getItem('vela_branding');
       if (saved) return { ...DEFAULT_BRANDING, ...JSON.parse(saved) };
     } catch { /* ignore */ }
     return DEFAULT_BRANDING;
@@ -189,9 +189,9 @@ export default function App() {
           if (res.ok) {
             // Auto-create desktop session (no login needed)
             if (!getApiKey()) {
-              secureStorage.setItem('vantage_api_key', 'desktop-local');
-              secureStorage.setItem('vantage_access_token', 'desktop-local');
-              localStorage.setItem('vantage_user', JSON.stringify({
+              secureStorage.setItem('vela_api_key', 'desktop-local');
+              secureStorage.setItem('vela_access_token', 'desktop-local');
+              localStorage.setItem('vela_user', JSON.stringify({
                 display_name: 'Desktop User',
                 email: 'desktop@local',
                 is_superuser: true,
@@ -231,7 +231,7 @@ export default function App() {
     if (!accessToken) return;
     if (!isTokenExpiredOrExpiring(accessToken)) return;
 
-    const refreshToken = secureStorage.getItem('vantage_refresh_token');
+    const refreshToken = secureStorage.getItem('vela_refresh_token');
     if (!refreshToken) return;
 
     console.log('[App] Access token expired on startup — proactively refreshing...');
@@ -243,7 +243,7 @@ export default function App() {
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         if (data.access_token) {
-          secureStorage.setItem('vantage_access_token', data.access_token);
+          secureStorage.setItem('vela_access_token', data.access_token);
           setAccessToken(data.access_token);
           console.log('[App] Token refreshed proactively at startup.');
         }
@@ -273,7 +273,7 @@ export default function App() {
       .then((data) => {
         const resolved = { ...data, logo_url: api.resolveUrl(data.logo_url) };
         setBranding(resolved);
-        localStorage.setItem('vantage_branding', JSON.stringify(resolved));
+        localStorage.setItem('vela_branding', JSON.stringify(resolved));
       })
       .catch(() => { /* keep localStorage fallback */ });
   }, [isAuthenticated]);
@@ -284,7 +284,7 @@ export default function App() {
     api.get('/auth/me')
       .then((data) => {
         setUser(data);
-        localStorage.setItem('vantage_user', JSON.stringify(data)); // non-sensitive profile data
+        localStorage.setItem('vela_user', JSON.stringify(data)); // non-sensitive profile data
       })
       .catch((err) => {
         console.error('[App] Failed to recover user profile:', err);
@@ -339,15 +339,15 @@ export default function App() {
     setApiKey(key);
     setAccessToken(access);
     setUser(enriched);
-    secureStorage.setItem('vantage_api_key', key);
-    secureStorage.setItem('vantage_access_token', access);
-    secureStorage.setItem('vantage_refresh_token', refresh);
-    localStorage.setItem('vantage_user', JSON.stringify(enriched)); // non-sensitive profile data
+    secureStorage.setItem('vela_api_key', key);
+    secureStorage.setItem('vela_access_token', access);
+    secureStorage.setItem('vela_refresh_token', refresh);
+    localStorage.setItem('vela_user', JSON.stringify(enriched)); // non-sensitive profile data
   };
 
   const handleLogout = async () => {
     try {
-      const refresh = secureStorage.getItem('vantage_refresh_token');
+      const refresh = secureStorage.getItem('vela_refresh_token');
       if (refresh) {
         await api.post(`/auth/logout?refresh_token=${encodeURIComponent(refresh)}`);
       }
@@ -367,7 +367,7 @@ export default function App() {
       <div className="flex items-center justify-center h-screen bg-slate-900">
         <div className="text-center space-y-4">
           <Loader2 size={48} className="animate-spin text-blue-500 mx-auto" />
-          <h2 className="text-xl font-semibold text-white">Vantage AI</h2>
+          <h2 className="text-xl font-semibold text-white">Vela</h2>
           <p className="text-slate-400">Connecting to backend...</p>
         </div>
       </div>
@@ -516,7 +516,7 @@ export default function App() {
         {/* Beta version notice for unsigned desktop builds */}
         {desktop && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-sm text-amber-800 shrink-0">
-            <span className="font-medium">Beta Preview</span> — This is an unsigned beta version of Vantage AI Desktop for testing purposes.
+            <span className="font-medium">Beta Preview</span> — This is an unsigned beta version of Vela Desktop for testing purposes.
           </div>
         )}
 

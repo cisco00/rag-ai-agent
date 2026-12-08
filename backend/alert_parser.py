@@ -1,5 +1,5 @@
 """
-alert_parser.py — Natural language → alert rule parser for Vantage AI
+alert_parser.py — Natural language → alert rule parser for Vela
 ────────────────────────────────────────────────────────────────────────────────
 Fixes applied
 ─────────────

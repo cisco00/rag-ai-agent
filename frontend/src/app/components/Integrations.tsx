@@ -242,7 +242,7 @@ export function Integrations() {
                         Integrations
                     </h1>
                     <p className="text-lg text-muted-foreground max-w-2xl font-medium">
-                        Seamlessly synchronize your CRM data with Vantage AI to power deep cross-functional insights and predictive analytics.
+                        Seamlessly synchronize your CRM data with Vela to power deep cross-functional insights and predictive analytics.
                     </p>
                 </div>
 
@@ -485,7 +485,7 @@ export function Integrations() {
                         <p className="text-sm text-muted-foreground font-medium">Request your custom ecosystem</p>
                     </div>
                     <a
-                        href="mailto:support@vantage.ai?subject=Integration%20Request"
+                        href="mailto:support@vela.ai?subject=Integration%20Request"
                         className="px-6 py-2 bg-primary/10 text-primary font-black text-xs uppercase tracking-widest rounded-full hover:bg-primary/20 transition-all"
                     >
                         Suggest Sync
@@ -787,7 +787,7 @@ function ConfigModal({ integration, onClose, onSuccess, handleManualImport, sync
                             <AlertCircle className="w-5 h-5 text-primary shrink-0 mt-0.5" />
                             <p className="text-xs text-muted-foreground leading-relaxed">
                                 Provide your <strong>{integration.name} Developer App</strong> credentials below.
-                                This allows Vantage AI to connect directly to your instance using your preferred application settings.
+                                This allows Vela to connect directly to your instance using your preferred application settings.
                             </p>
                         </div>
 
@@ -821,7 +821,7 @@ function ConfigModal({ integration, onClose, onSuccess, handleManualImport, sync
                                     value={redirectUri}
                                     onChange={(e) => setRedirectUri(e.target.value)}
                                 />
-                                <p className="text-[10px] text-muted-foreground mt-1 px-2 italic">Leave empty to use Vantage defaults.</p>
+                                <p className="text-[10px] text-muted-foreground mt-1 px-2 italic">Leave empty to use Vela defaults.</p>
                             </div>
                         </div>
 

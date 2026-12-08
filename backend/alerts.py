@@ -1,5 +1,5 @@
 """
-alerts.py — Threshold-based alerting for Vantage AI
+alerts.py — Threshold-based alerting for Vela
 ────────────────────────────────────────────────────────────────────────────────
 Fixes applied
 ─────────────
@@ -405,12 +405,12 @@ def _evaluate_freshness_rule(rule: dict) -> tuple[bool, Optional[float], str]:
 
 async def _deliver_alert(rule: dict, current_value: Optional[float], message: str) -> Optional[str]:
     """Send email and/or webhook. Returns None on success, error string on failure."""
-    subject = f"[Vantage AI Alert] {rule['name']}"
+    subject = f"[Vela Alert] {rule['name']}"
     body    = (
         f"Alert triggered: {rule['name']}\n\n"
         f"Condition: {message}\n"
         f"Triggered at: {datetime.utcnow().isoformat()} UTC\n\n"
-        f"— Vantage AI"
+        f"— Vela"
     )
 
     delivery_error = None

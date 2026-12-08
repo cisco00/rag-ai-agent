@@ -1,5 +1,5 @@
 """
-federation.py — Cross-database query federation for Vantage AI.
+federation.py — Cross-database query federation for Vela.
 
 When a user asks an AI query that spans two or more connected databases
 (e.g. "join our Postgres CRM with the MySQL warehouse"), this module:

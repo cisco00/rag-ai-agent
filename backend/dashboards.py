@@ -1,5 +1,5 @@
 """
-dashboards.py — Saved dashboards for Vantage AI
+dashboards.py — Saved dashboards for Vela
 ────────────────────────────────────────────────────────────────────────────────
 Fixes applied
 ─────────────

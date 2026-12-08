@@ -21,9 +21,9 @@
 
 /** Keys whose values are encoded before storage */
 const SENSITIVE_KEYS = new Set([
-  'vantage_api_key',
-  'vantage_access_token',
-  'vantage_refresh_token',
+  'vela_api_key',
+  'vela_access_token',
+  'vela_refresh_token',
 ]);
 
 function encode(value: string): string {

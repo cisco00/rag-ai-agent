@@ -45,7 +45,7 @@ function formatBytes(bytes: number): string {
 export function CloudStorageSettings() {
     const [configured, setConfigured]   = useState(false);
     const [config, setConfig]           = useState<Partial<StorageConfig>>({
-        provider: 's3', region: 'us-east-1', path_prefix: 'vantage-exports/', is_active: true,
+        provider: 's3', region: 'us-east-1', path_prefix: 'vela-exports/', is_active: true,
     });
     const [showSecret, setShowSecret]   = useState(false);
     const [saving, setSaving]           = useState(false);
@@ -121,7 +121,7 @@ export function CloudStorageSettings() {
         try {
             await api.delete('/cloud-storage/config');
             setConfigured(false);
-            setConfig({ provider: 's3', region: 'us-east-1', path_prefix: 'vantage-exports/', is_active: true });
+            setConfig({ provider: 's3', region: 'us-east-1', path_prefix: 'vela-exports/', is_active: true });
             setSuccess('Configuration removed.');
             setTimeout(() => setSuccess(null), 3000);
         } catch (err: any) {
@@ -294,11 +294,11 @@ export function CloudStorageSettings() {
                             type="text"
                             value={config.path_prefix || ''}
                             onChange={e => setConfig(c => ({ ...c, path_prefix: e.target.value }))}
-                            placeholder="vantage-exports/"
+                            placeholder="vela-exports/"
                             className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm font-mono focus:outline-none focus:border-blue-500 placeholder-gray-500"
                         />
                         <p className="text-xs text-gray-500">
-                            Files will be stored as: <span className="text-gray-300 font-mono">{config.path_prefix || 'vantage-exports/'}2024/01/15/export.csv</span>
+                            Files will be stored as: <span className="text-gray-300 font-mono">{config.path_prefix || 'vela-exports/'}2024/01/15/export.csv</span>
                         </p>
                     </div>
 

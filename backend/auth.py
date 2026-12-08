@@ -1,5 +1,5 @@
 """
-auth.py — User authentication & role-based access control for Vantage AI
+auth.py — User authentication & role-based access control for Vela
 ────────────────────────────────────────────────────────────────────────────────
 Fixes applied
 ─────────────
@@ -44,8 +44,8 @@ APP_URL: str = os.getenv("APP_URL", "http://localhost:5173")
 # ─── Cookie configuration ─────────────────────────────────────────────────────
 _SECURE_COOKIES: bool = os.getenv("SECURE_COOKIES", "true").lower() not in ("false", "0", "no")
 
-COOKIE_REFRESH = "vantage_refresh_token"
-COOKIE_API_KEY = "vantage_api_key"
+COOKIE_REFRESH = "vela_refresh_token"
+COOKIE_API_KEY = "vela_api_key"
 
 
 def _set_auth_cookies(response: Response, refresh_token: str, api_key: str) -> None:
@@ -761,10 +761,10 @@ def register_individual(email: str, password: str,
 def initiate_domain_verification(org_id: int, domain: str) -> str:
     """
     Generate a DNS TXT verification token for the domain.
-    Returns the raw token for the user to publish as: vantage-verify=<token>
+    Returns the raw token for the user to publish as: vela-verify=<token>
     """
     domain = domain.lower().strip()
-    token = f"vantage-verify={secrets.token_urlsafe(24)}"
+    token = f"vela-verify={secrets.token_urlsafe(24)}"
     now = datetime.now(timezone.utc).isoformat()
     expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
 

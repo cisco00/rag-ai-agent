@@ -33,7 +33,7 @@ class SyncCreate(BaseModel):
     query_text: str
     spreadsheet_id: Optional[str] = None   # None → create new
     spreadsheet_name: Optional[str] = None  # used when creating new
-    worksheet_name: str = "Vantage Sync"
+    worksheet_name: str = "Vela Sync"
     cron_schedule: Optional[str] = None
     access_token: str
     refresh_token: str
@@ -108,7 +108,7 @@ async def oauth_callback(
   (function() {{
     var msg = {{ type: 'google-oauth-error', error: {safe_error_js} }};
     try {{ if (window.opener) window.opener.postMessage(msg, '*'); }} catch(e) {{}}
-    try {{ var bc = new BroadcastChannel('vantage-google-oauth'); bc.postMessage(msg); bc.close(); }} catch(e) {{}}
+    try {{ var bc = new BroadcastChannel('vela-google-oauth'); bc.postMessage(msg); bc.close(); }} catch(e) {{}}
     setTimeout(function() {{ window.close(); }}, 300);
   }})();
 </script>
@@ -149,7 +149,7 @@ async def oauth_callback(
 
     // Method 1 — BroadcastChannel (same-origin tabs, survives Google COOP headers)
     try {{
-      var bc = new BroadcastChannel('vantage-google-oauth');
+      var bc = new BroadcastChannel('vela-google-oauth');
       bc.postMessage(msg);
       bc.close();
     }} catch(e) {{}}
@@ -192,7 +192,7 @@ async def create_sheet(
     """Create a brand-new Google Sheet and return its id + url."""
     try:
         result = create_new_sheet(
-            name=body.get("name", "Vantage Export"),
+            name=body.get("name", "Vela Export"),
             access_token=body["access_token"],
             refresh_token=body["refresh_token"],
         )

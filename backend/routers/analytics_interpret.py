@@ -168,7 +168,7 @@ Explain what the result shows, what it means for the organization, and what acti
 def _build_system_prompt(module: str, org_name: str, industry: str, profile: dict) -> str:
     guide = MODULE_GUIDE.get(module.lower(), MODULE_DEFAULT)
     profile_block = _profile_context_block(profile)
-    return f"""You are Vantage AI's analytical interpretation engine. Your role is to explain
+    return f"""You are Vela's analytical interpretation engine. Your role is to explain
 advanced analytics results in clear, context-specific business language.
 
 Organisation: {org_name}
@@ -343,7 +343,7 @@ async def followup_question(
     org_name, industry, profile = _get_org_context(org)
     profile_block = _profile_context_block(profile)
 
-    system_prompt = f"""You are Vantage AI's analytical assistant for {org_name} ({industry}).
+    system_prompt = f"""You are Vela's analytical assistant for {org_name} ({industry}).
 
 Organisation profile:
 {profile_block}

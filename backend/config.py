@@ -23,9 +23,9 @@ def _get_log_path() -> str:
 
     Priority:
       1. LOG_FILE env var (explicit override)
-      2. LOCALAPPDATA\\VantageAI\\logs\\  (Windows)
-      3. ~/Library/Logs/VantageAI/        (macOS)
-      4. ~/.local/share/VantageAI/logs/   (Linux / other)
+      2. LOCALAPPDATA\\VelaAI\\logs\\  (Windows)
+      3. ~/Library/Logs/VelaAI/        (macOS)
+      4. ~/.local/share/VelaAI/logs/   (Linux / other)
     """
     import sys
     from pathlib import Path
@@ -35,18 +35,18 @@ def _get_log_path() -> str:
 
     if sys.platform == "win32":
         base = Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-        log_dir = base / "VantageAI" / "logs"
+        log_dir = base / "VelaAI" / "logs"
     elif sys.platform == "darwin":
-        log_dir = Path.home() / "Library" / "Logs" / "VantageAI"
+        log_dir = Path.home() / "Library" / "Logs" / "VelaAI"
     else:
-        log_dir = Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "VantageAI" / "logs"
+        log_dir = Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "VelaAI" / "logs"
 
     try:
         log_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
         # Last resort: system temp directory
         import tempfile
-        log_dir = Path(tempfile.gettempdir()) / "VantageAI" / "logs"
+        log_dir = Path(tempfile.gettempdir()) / "VelaAI" / "logs"
         log_dir.mkdir(parents=True, exist_ok=True)
 
     return str(log_dir / "rag_agent.log")

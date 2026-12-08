@@ -280,11 +280,11 @@ function IndividualRegisterForm({ setError, isLoading, setIsLoading, onLoginSucc
                 email, password, display_name: name || email.split('@')[0]
             });
             const apiKey = res.api_key || '';
-            secureStorage.setItem('vantage_access_token', res.access_token);
-            secureStorage.setItem('vantage_refresh_token', res.refresh_token);
-            if (apiKey) secureStorage.setItem('vantage_api_key', apiKey);
+            secureStorage.setItem('vela_access_token', res.access_token);
+            secureStorage.setItem('vela_refresh_token', res.refresh_token);
+            if (apiKey) secureStorage.setItem('vela_api_key', apiKey);
             const userData = { ...(res.user || res), active_workspace_id: res.active_workspace_id };
-            localStorage.setItem('vantage_user', JSON.stringify(userData));
+            localStorage.setItem('vela_user', JSON.stringify(userData));
             onLoginSuccess?.(apiKey, res.access_token, res.refresh_token, userData);
         } catch (err: any) {
             const msg: string = err.message || 'Registration failed.';
@@ -366,16 +366,16 @@ export function OrgRegisterForm({ setNewApiKey, setStep, setError, isLoading, se
                 name: orgName, email: regEmail,
             });
             const apiKey = orgRes.api_key;
-            secureStorage.setItem('vantage_api_key', apiKey);
+            secureStorage.setItem('vela_api_key', apiKey);
             setNewApiKey(apiKey);
 
             const authRes = await api.post<any>('/auth/register-first-user', {
                 email: regEmail, password: regPassword,
                 display_name: regDisplayName || regEmail.split('@')[0],
             });
-            secureStorage.setItem('vantage_access_token', authRes.access_token);
-            secureStorage.setItem('vantage_refresh_token', authRes.refresh_token);
-            localStorage.setItem('vantage_user', JSON.stringify(authRes.user || authRes));
+            secureStorage.setItem('vela_access_token', authRes.access_token);
+            secureStorage.setItem('vela_refresh_token', authRes.refresh_token);
+            localStorage.setItem('vela_user', JSON.stringify(authRes.user || authRes));
             setAccessToken(authRes.access_token);
 
             // If domain provided, start DNS verification; otherwise go straight in
@@ -424,10 +424,10 @@ export function OrgRegisterForm({ setNewApiKey, setStep, setError, isLoading, se
     };
 
     const handleContinue = () => {
-        const apiKey = secureStorage.getItem('vantage_api_key') || '';
-        const at = secureStorage.getItem('vantage_access_token') || '';
-        const rt = secureStorage.getItem('vantage_refresh_token') || '';
-        const user = JSON.parse(localStorage.getItem('vantage_user') || '{}');
+        const apiKey = secureStorage.getItem('vela_api_key') || '';
+        const at = secureStorage.getItem('vela_access_token') || '';
+        const rt = secureStorage.getItem('vela_refresh_token') || '';
+        const user = JSON.parse(localStorage.getItem('vela_user') || '{}');
         onLoginSuccess?.(apiKey, at, rt, user);
     };
 
@@ -575,7 +575,7 @@ function RegisterForm({ setNewApiKey, setStep, setError, isLoading, setIsLoading
     return (
         <div className="space-y-5 animate-in fade-in duration-400">
             <div className="text-center space-y-1 mb-2">
-                <p className="text-sm font-bold text-slate-600">How will you use Vantage AI?</p>
+                <p className="text-sm font-bold text-slate-600">How will you use Vela?</p>
                 <p className="text-xs text-slate-400">You can always create or join an organisation later.</p>
             </div>
 
@@ -963,9 +963,9 @@ export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existin
             
             if (newRole === 'owner') {
                 // We demoted ourselves! Update local storage user context and refresh page
-                const currentUser = JSON.parse(localStorage.getItem('vantage_user') || '{}');
+                const currentUser = JSON.parse(localStorage.getItem('vela_user') || '{}');
                 currentUser.role = 'admin';
-                localStorage.setItem('vantage_user', JSON.stringify(currentUser)); // non-sensitive profile data
+                localStorage.setItem('vela_user', JSON.stringify(currentUser)); // non-sensitive profile data
                 window.location.reload();
             } else {
                 fetchInviteStatuses();
@@ -1009,9 +1009,9 @@ export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existin
     };
 
     const handleContinue = () => {
-        const accessToken = secureStorage.getItem('vantage_access_token');
-        const refreshToken = secureStorage.getItem('vantage_refresh_token');
-        const user = JSON.parse(localStorage.getItem('vantage_user') || '{}');
+        const accessToken = secureStorage.getItem('vela_access_token');
+        const refreshToken = secureStorage.getItem('vela_refresh_token');
+        const user = JSON.parse(localStorage.getItem('vela_user') || '{}');
         if (newApiKey && accessToken && refreshToken) {
             onLoginSuccess(newApiKey, accessToken, refreshToken, user);
         }
@@ -1387,7 +1387,7 @@ export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existin
 
                 <div className="text-center mt-10">
                     <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                        Vantage AI Platform v2.0.4 • SOC2 Compliant
+                        Vela Platform v2.0.4 • SOC2 Compliant
                     </p>
                 </div>
             </div>
