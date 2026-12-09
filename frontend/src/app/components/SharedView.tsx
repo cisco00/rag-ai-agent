@@ -27,7 +27,7 @@ export function SharedView({ reportId }: SharedViewProps) {
 
   useEffect(() => {
     const apiBase =
-      (window as any).__VANTAGE_API_URL__ ||
+      (window as any).__VELA_API_URL__ ||
       (import.meta as any).env?.VITE_API_URL ||
       'http://localhost:8000';
 

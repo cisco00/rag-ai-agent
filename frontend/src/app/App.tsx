@@ -191,7 +191,7 @@ export default function App() {
       for (let i = 0; i < 30; i++) {
         if (cancelled) return;
         try {
-          const res = await fetch(`${window.__VANTAGE_API_URL__ || 'http://127.0.0.1:8000'}/health`);
+          const res = await fetch(`${window.__VELA_API_URL__ || 'http://127.0.0.1:8000'}/health`);
           if (res.ok) {
             // Auto-create desktop session (no login needed)
             if (!getApiKey()) {
@@ -241,7 +241,7 @@ export default function App() {
     if (!refreshToken) return;
 
     console.log('[App] Access token expired on startup — proactively refreshing...');
-    fetch(`${(window as any).__VANTAGE_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000'}/auth/refresh`, {
+    fetch(`${(window as any).__VELA_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000'}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: refreshToken }),

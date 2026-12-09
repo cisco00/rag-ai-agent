@@ -15,6 +15,8 @@ POST   /investigations/{id}/retry        Re-run a failed investigation
 import asyncio
 import json
 import logging
+import secrets
+import threading
 import time
 from typing import Optional
 
@@ -75,7 +77,7 @@ async def trigger_investigation(
 
     if request.async_mode:
         inv_id = InvestigationOrchestrator.run_in_background(
-            org_id=org.id,
+            org_id=_org_id(org),
             user_id=user.get("id"),
             conn_str=conn_str,
             question=request.question.strip(),
@@ -89,7 +91,7 @@ async def trigger_investigation(
     else:
         # Synchronous — blocks until complete (useful for testing or simple clients)
         orc = InvestigationOrchestrator(
-            org_id=org.id,
+            org_id=_org_id(org),
             user_id=user.get("id"),
             conn_str=conn_str,
             schema_summary=schema_summary,
@@ -109,7 +111,7 @@ async def list_investigations(
 ):
     """List recent investigations for this organisation."""
     from investigation_orchestrator import InvestigationOrchestrator
-    rows = InvestigationOrchestrator.list_investigations(org_id=org.id, limit=min(limit, 100))
+    rows = InvestigationOrchestrator.list_investigations(org_id=_org_id(org), limit=min(limit, 100))
 
     # Coerce datetimes to strings
     for r in rows:
@@ -119,60 +121,81 @@ async def list_investigations(
     return {"investigations": rows, "total": len(rows)}
 
 
-async def _sse_user(
-    token: Optional[str] = None,
-    authorization: Optional[str] = None,
+# ── SSE stream tickets ───────────────────────────────────────────────────────
+# EventSource cannot send Authorization / X-API-KEY headers, and putting the
+# real JWT or API key in the URL leaks it into logs.  Instead the client asks
+# (authenticated) for a short-lived, single-use ticket bound to one
+# investigation, and opens the stream with ?ticket=.  In-process store: fine
+# for a single worker; use a shared store if running multiple workers.
+_STREAM_TICKET_TTL_S = 60
+_stream_tickets: dict = {}
+_stream_tickets_lock = threading.Lock()
+
+
+def _org_id(org) -> int:
+    return org["id"] if isinstance(org, dict) else org.id
+
+
+def _issue_stream_ticket(investigation_id: str, org_id: int) -> str:
+    now = time.monotonic()
+    with _stream_tickets_lock:
+        for k in [k for k, v in _stream_tickets.items() if v["exp"] <= now]:
+            del _stream_tickets[k]
+        ticket = secrets.token_urlsafe(24)
+        _stream_tickets[ticket] = {
+            "inv": investigation_id, "org": org_id, "exp": now + _STREAM_TICKET_TTL_S,
+        }
+    return ticket
+
+
+def _redeem_stream_ticket(ticket: Optional[str], investigation_id: str) -> int:
+    """Consume a ticket (single use). Returns the org_id or raises 401."""
+    if not ticket:
+        raise HTTPException(status_code=401, detail="Stream ticket required.")
+    with _stream_tickets_lock:
+        entry = _stream_tickets.pop(ticket, None)
+    if (not entry or entry["exp"] <= time.monotonic()
+            or entry["inv"] != investigation_id):
+        raise HTTPException(status_code=401, detail="Invalid or expired stream ticket.")
+    return entry["org"]
+
+
+@router.post("/investigations/{investigation_id}/stream-ticket")
+async def create_stream_ticket(
+    investigation_id: str,
+    org=Depends(get_current_org),
+    user=Depends(get_current_user),
 ):
-    """Auth dependency that accepts a Bearer token in a query param for SSE clients."""
-    from auth import decode_access_token, get_user_by_id
-    import os
-
-    _env = os.getenv("ENVIRONMENT", "development").lower()
-    if _env == "desktop":
-        return {"id": 1, "email": "desktop@local", "role": "owner", "org_id": 1}
-
-    # Prefer the Authorization header; fall back to ?token= query param for SSE
-    raw = None
-    if authorization and authorization.startswith("Bearer "):
-        raw = authorization.split(" ", 1)[1]
-    elif token:
-        raw = token
-
-    if not raw:
-        raise HTTPException(status_code=401, detail="No token provided.")
-
-    payload = decode_access_token(raw)
-    user = get_user_by_id(int(payload["sub"]))
-    if not user or not user["is_active"]:
-        raise HTTPException(status_code=401, detail="User not found or deactivated.")
-    return user
+    """Issue a single-use, 60s ticket for opening the SSE stream."""
+    from models import get_db
+    from sqlalchemy import text as sa_text
+    with get_db() as db:
+        row = db.execute(
+            sa_text("SELECT id FROM investigations WHERE id = :id AND org_id = :oid"),
+            {"id": investigation_id, "oid": _org_id(org)},
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Investigation not found.")
+    return {"ticket": _issue_stream_ticket(investigation_id, _org_id(org)),
+            "expires_in": _STREAM_TICKET_TTL_S}
 
 
 @router.get("/investigations/{investigation_id}/stream")
 async def stream_investigation(
     investigation_id: str,
-    token: Optional[str] = None,         # SSE clients can't set headers; token in query param
-    authorization: Optional[str] = None,
-    org=Depends(get_current_org),
+    ticket: Optional[str] = None,
 ):
     """
     Server-Sent Events stream for live investigation progress.
 
-    Emits one JSON event per second while the investigation runs, then
-    sends a final ``completed`` or ``failed`` event and closes the stream.
-    The client can reconnect at any time — the stream replays completed
-    steps before continuing from the current state.
-
-    Event format::
-
-        data: {"type": "step_completed", "step": 2, "finding": "..."}\\n\\n
+    Authenticated by a single-use ``ticket`` from POST .../stream-ticket.
+    Emits JSON events (step_completed, progress, completed, failed) and
+    closes on a terminal state.
     """
     from models import get_db
     from sqlalchemy import text as sa_text
 
-    # Authenticate via header or query param (SSE can't send headers)
-    from fastapi import Header as _Header
-    user = await _sse_user(token=token, authorization=authorization)
+    org_id = _redeem_stream_ticket(ticket, investigation_id)
 
     # Verify the investigation exists and belongs to this org
     try:
@@ -182,7 +205,7 @@ async def stream_investigation(
                     "SELECT id, org_id, status FROM investigations "
                     "WHERE id = :id AND org_id = :oid"
                 ),
-                {"id": investigation_id, "oid": org.id},
+                {"id": investigation_id, "oid": org_id},
             ).fetchone()
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
@@ -328,7 +351,7 @@ async def get_investigation_status(
                     "error_message, created_at, completed_at "
                     "FROM investigations WHERE id = :id AND org_id = :oid"
                 ),
-                {"id": investigation_id, "oid": org.id},
+                {"id": investigation_id, "oid": org_id},
             ).fetchone()
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
@@ -355,7 +378,7 @@ async def get_investigation(
     inv = InvestigationOrchestrator.get_investigation(investigation_id)
     if not inv:
         raise HTTPException(status_code=404, detail="Investigation not found.")
-    if inv.get("org_id") != org.id:
+    if inv.get("org_id") != _org_id(org):
         raise HTTPException(status_code=403, detail="Access denied.")
 
     # Coerce datetimes
@@ -389,7 +412,7 @@ async def delete_investigation(
 
             if not row:
                 raise HTTPException(status_code=404, detail="Investigation not found.")
-            if row[0] != org.id:
+            if row[0] != _org_id(org):
                 raise HTTPException(status_code=403, detail="Access denied.")
             if row[1] == "running":
                 # Mark cancelled — the background thread will persist its final state
@@ -437,7 +460,7 @@ async def retry_investigation(
 
     if not row:
         raise HTTPException(status_code=404, detail="Investigation not found.")
-    if row[0] != org.id:
+    if row[0] != _org_id(org):
         raise HTTPException(status_code=403, detail="Access denied.")
     if row[2] == "running":
         raise HTTPException(status_code=409, detail="Investigation is already running.")
@@ -471,7 +494,7 @@ async def retry_investigation(
         raise HTTPException(status_code=500, detail=str(exc))
 
     InvestigationOrchestrator.run_in_background(
-        org_id=org.id,
+        org_id=_org_id(org),
         user_id=user.get("id"),
         conn_str=conn_str,
         question=question,

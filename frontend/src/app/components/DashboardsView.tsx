@@ -447,7 +447,7 @@ export function DashboardsView({
 
   const openEmbedDashboard = () => {
     if (!selected?.share_token) return;
-    const base = (window as any).__VANTAGE_API_URL__?.replace('/api', '') ||
+    const base = (window as any).__VELA_API_URL__?.replace('/api', '') ||
       (import.meta as any).env?.VITE_APP_URL ||
       window.location.origin;
     setEmbedModal({ type: 'dashboard' });
@@ -470,7 +470,7 @@ export function DashboardsView({
   // ── Derived share URL (non-ephemeral — computed from selected dashboard data) ─
   const shareUrl = selected?.is_public && selected?.share_token
     ? (() => {
-        const base = (window as any).__VANTAGE_API_URL__?.replace('/api', '') ||
+        const base = (window as any).__VELA_API_URL__?.replace('/api', '') ||
           (import.meta as any).env?.VITE_APP_URL ||
           window.location.origin;
         return `${base}/dashboards/shared/${selected.share_token}`;

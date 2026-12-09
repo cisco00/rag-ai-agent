@@ -151,8 +151,9 @@ fn main() {
                     if let Some(window) = handle.get_webview_window("main") {
                         // Set the API URL then navigate to the bundled frontend
                         let js = format!(
-                            "window.__VANTAGE_API_URL__ = 'http://127.0.0.1:{port}'; \
-                             console.log('[Vantage] Backend ready on port {port}');"
+                            "window.__VELA_API_URL__ = 'http://127.0.0.1:{port}'; \
+                             window.__VANTAGE_API_URL__ = window.__VELA_API_URL__; \
+                             console.log('[Vela] Backend ready on port {port}');"
                         );
                         let _ = window.eval(&js);
                         // Navigate to the bundled index.html

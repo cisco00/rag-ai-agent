@@ -115,7 +115,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
     setSaving(true);
     setError('');
     try {
-      const BASE = (window as any).__VANTAGE_API_URL__ || 'http://localhost:8000';
+      const BASE = (window as any).__VELA_API_URL__ || 'http://localhost:8000';
       const res = await fetch(`${BASE}/api/desktop/configure`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

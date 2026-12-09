@@ -155,14 +155,29 @@ function InvestigationDetail({
     const isActive = inv.status === 'running' || inv.status === 'queued';
     if (!isActive) return;
 
-    // Build the SSE URL — same base as the api helper
-    const base = (window as any).__VELA_API_URL__ || '';
-    const token = localStorage.getItem('vela_access_token') || '';
-    const url = `${base}/investigations/${inv.id}/stream?token=${encodeURIComponent(token)}`;
+    let cancelled = false;
+    let es: EventSource | null = null;
 
-    const es = new EventSource(url);
-    esRef.current = es;
+    // Exchange our real credentials for a single-use stream ticket, so the
+    // JWT / API key never appear in a URL.
+    const connect = async () => {
+      try {
+        const { ticket } = await api.post<{ ticket: string }>(
+          `/investigations/${inv.id}/stream-ticket`);
+        if (cancelled) return;
+        const base = (window as any).__VELA_API_URL__
+          || (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+        es = new EventSource(
+          `${base}/investigations/${inv.id}/stream?ticket=${encodeURIComponent(ticket)}`);
+        esRef.current = es;
+        attach(es);
+      } catch {
+        // Could not open a stream — fall back to a single refresh
+        setTimeout(fetchFull, 3000);
+      }
+    };
 
+    const attach = (es: EventSource) => {
     es.onmessage = (e) => {
       try {
         const event = JSON.parse(e.data) as {
@@ -232,8 +247,13 @@ function InvestigationDetail({
       setTimeout(fetchFull, 3000);
     };
 
+    };
+
+    connect();
+
     return () => {
-      es.close();
+      cancelled = true;
+      es?.close();
       esRef.current = null;
     };
   }, [inv.id]);

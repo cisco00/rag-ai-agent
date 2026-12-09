@@ -1,9 +1,9 @@
 
 // In Tauri desktop mode, the backend URL is injected by the Rust shell
-// via window.__VANTAGE_API_URL__ before the app loads.
+// via window.__VELA_API_URL__ before the app loads.
 declare global {
   interface Window {
-    __VANTAGE_API_URL__?: string;
+    __VELA_API_URL__?: string;
     __TAURI_INTERNALS__?: any;
   }
 }
@@ -12,11 +12,11 @@ import { secureStorage } from './secureStorage';
 
 /** Check if running inside Tauri desktop wrapper */
 export const isDesktopMode = (): boolean =>
-  !!((window as any).__VANTAGE_API_URL__ || (window as any).__TAURI_INTERNALS__);
+  !!((window as any).__VELA_API_URL__ || (window as any).__TAURI_INTERNALS__);
 
 /** Always read the latest backend URL (may be injected after initial load) */
 const getBaseUrl = (): string =>
-  (window as any).__VANTAGE_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+  (window as any).__VELA_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
 
 export const getApiKey = () => secureStorage.getItem('vela_api_key');
 export const getAccessToken = () => secureStorage.getItem('vela_access_token');

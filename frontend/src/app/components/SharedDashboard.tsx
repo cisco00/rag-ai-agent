@@ -62,7 +62,7 @@ function detectKPI(text: string | undefined | null): { value: string; label: str
 }
 
 function apiBase(): string {
-  return (window as any).__VANTAGE_API_URL__ ||
+  return (window as any).__VELA_API_URL__ ||
     (import.meta as any).env?.VITE_API_URL ||
     'http://localhost:8000';
 }

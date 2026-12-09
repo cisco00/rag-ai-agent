@@ -237,5 +237,5 @@ export function getLicenseManager(): LicenseManager {
 
 /** Check if running in Tauri desktop mode */
 export function isDesktopMode(): boolean {
-  return !!window.__VANTAGE_API_URL__;
+  return !!window.__VELA_API_URL__;
 }
