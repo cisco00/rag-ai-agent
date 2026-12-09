@@ -137,25 +137,105 @@ function InvestigationDetail({
 }) {
   const [full, setFull] = useState<Investigation>(inv);
   const [loading, setLoading] = useState(inv.status === 'running' || inv.status === 'queued');
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [liveStep, setLiveStep] = useState<string>('');
+  const esRef = useRef<EventSource | null>(null);
 
+  // Fetch the complete investigation (used once on mount and after terminal events)
   const fetchFull = async () => {
     try {
       const data = await api.get<Investigation>(`/investigations/${inv.id}`);
       setFull(data);
-      if (data.status !== 'running' && data.status !== 'queued') {
-        setLoading(false);
-        if (pollRef.current) clearInterval(pollRef.current);
-      }
     } catch { /* ignore */ }
   };
 
   useEffect(() => {
+    // Always fetch the latest full state on mount
     fetchFull();
-    if (inv.status === 'running' || inv.status === 'queued') {
-      pollRef.current = setInterval(fetchFull, 3000);
-    }
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+
+    const isActive = inv.status === 'running' || inv.status === 'queued';
+    if (!isActive) return;
+
+    // Build the SSE URL — same base as the api helper
+    const base = (window as any).__VELA_API_URL__ || '';
+    const token = localStorage.getItem('vela_access_token') || '';
+    const url = `${base}/investigations/${inv.id}/stream?token=${encodeURIComponent(token)}`;
+
+    const es = new EventSource(url);
+    esRef.current = es;
+
+    es.onmessage = (e) => {
+      try {
+        const event = JSON.parse(e.data) as {
+          type: string;
+          step?: number;
+          sub_question?: string;
+          finding?: string;
+          headline?: string;
+          key_findings?: string[];
+          recommendations?: string[];
+          confidence?: string;
+          step_count?: number;
+          message?: string;
+        };
+
+        if (event.type === 'step_completed') {
+          // Append the new step optimistically
+          setFull(prev => ({
+            ...prev,
+            step_count: event.step ?? prev.step_count,
+            steps: [
+              ...(prev.steps ?? []),
+              {
+                id: `live-${event.step}`,
+                step_number: event.step!,
+                sub_question: event.sub_question ?? '',
+                finding: event.finding,
+                status: 'completed',
+              } as any,
+            ],
+          }));
+          setLiveStep(event.sub_question ?? '');
+        } else if (event.type === 'completed') {
+          setFull(prev => ({
+            ...prev,
+            status: 'completed',
+            headline: event.headline ?? prev.headline,
+            key_findings: event.key_findings ?? prev.key_findings,
+            recommendations: event.recommendations ?? prev.recommendations,
+            confidence: event.confidence ?? prev.confidence,
+            step_count: event.step_count ?? prev.step_count,
+          }));
+          setLoading(false);
+          setLiveStep('');
+          es.close();
+          // Fetch the full record to get all fields (steps, factors, etc.)
+          fetchFull();
+        } else if (event.type === 'failed' || event.type === 'cancelled') {
+          setFull(prev => ({
+            ...prev,
+            status: event.type as 'failed' | 'cancelled',
+          }));
+          setLoading(false);
+          setLiveStep('');
+          es.close();
+          fetchFull();
+        } else if (event.type === 'budget_exceeded') {
+          setLiveStep('Budget reached — synthesising results…');
+        }
+      } catch { /* ignore malformed event */ }
+    };
+
+    es.onerror = () => {
+      // SSE connection dropped — fall back to a single poll in 3s
+      es.close();
+      setLiveStep('');
+      setTimeout(fetchFull, 3000);
+    };
+
+    return () => {
+      es.close();
+      esRef.current = null;
+    };
   }, [inv.id]);
 
   return (
@@ -199,9 +279,12 @@ function InvestigationDetail({
         {loading && (
           <div className="flex items-center gap-3 p-4 bg-blue-500/10 border border-blue-500/20 rounded-xl">
             <Loader2 size={18} className="text-blue-400 animate-spin shrink-0" />
-            <div>
+            <div className="flex-1 min-w-0">
               <p className="text-sm text-blue-300 font-medium">Investigation in progress…</p>
-              <p className="text-xs text-slate-400 mt-0.5">Auto-refreshing every 3s · {full.step_count ?? 0} steps completed</p>
+              {liveStep
+                ? <p className="text-xs text-slate-300 mt-0.5 truncate">▶ {liveStep}</p>
+                : <p className="text-xs text-slate-400 mt-0.5">{full.step_count ?? 0} steps completed · live stream active</p>
+              }
             </div>
           </div>
         )}

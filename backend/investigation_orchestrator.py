@@ -28,11 +28,29 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Cost / safety constants
+# ---------------------------------------------------------------------------
+
+#: Hard cap on sub-questions per investigation
+MAX_STEPS = 7
+#: How many times dynamic replanning may fire
+MAX_REPLAN_CYCLES = 2
+#: Approximate token budget for an entire investigation (planning + steps + synthesis).
+#: Each LLM call tallies its usage; when cumulative input+output tokens exceed this,
+#: the loop is cut short and synthesis runs on whatever was collected.
+TOKEN_BUDGET = 60_000
+#: Wall-clock timeout in seconds — the investigation is aborted if exceeded.
+INVESTIGATION_TIMEOUT_S = 300  # 5 minutes
+#: Maximum tokens per single LLM call (planning, eval, synthesis)
+LLM_CALL_MAX_TOKENS = 2_500
 
 # ---------------------------------------------------------------------------
 # Schema — self-bootstrapping SQLite tables
@@ -194,8 +212,15 @@ def _update_step(db, step_id: int, **kwargs) -> None:
 # LLM caller — uses the same client the agent uses
 # ---------------------------------------------------------------------------
 
-def _llm_call(messages: List[Dict], max_tokens: int = 2000, tags: Optional[List[str]] = None) -> str:
-    """Direct LLM call for planning and synthesis (no tool use)."""
+def _llm_call(
+    messages: List[Dict],
+    max_tokens: int = LLM_CALL_MAX_TOKENS,
+    tags: Optional[List[str]] = None,
+) -> tuple[str, int]:
+    """Direct LLM call for planning and synthesis (no tool use).
+
+    Returns (content, tokens_used) so callers can track spend.
+    """
     from config import get_agent_config
     from llm_client import get_llm_client
     config = get_agent_config()
@@ -207,16 +232,20 @@ def _llm_call(messages: List[Dict], max_tokens: int = 2000, tags: Optional[List[
         max_tokens=max_tokens,
         observability_tags=tags or [],
     )
-    return response.choices[0].message.content or ""
+    content = response.choices[0].message.content or ""
+    # Tally tokens if the client exposes usage
+    usage = getattr(response, "usage", None)
+    tokens = 0
+    if usage:
+        tokens = getattr(usage, "total_tokens", 0) or (
+            getattr(usage, "prompt_tokens", 0) + getattr(usage, "completion_tokens", 0)
+        )
+    return content, tokens
 
 
 # ---------------------------------------------------------------------------
 # Main orchestrator
 # ---------------------------------------------------------------------------
-
-MAX_STEPS = 7          # hard cap on sub-questions
-MAX_REPLAN_CYCLES = 2  # how many times we allow dynamic replanning
-
 
 class InvestigationOrchestrator:
     """
@@ -245,6 +274,9 @@ class InvestigationOrchestrator:
         self.schema_summary = schema_summary
         self.on_progress = on_progress
         self._tags = [f"org:{org_id}", "investigation"]
+        # Cost tracking
+        self._tokens_used: int = 0
+        self._started_at: float = 0.0
         _ensure_schema()
 
     # ------------------------------------------------------------------
@@ -317,10 +349,43 @@ class InvestigationOrchestrator:
         return inv_id
 
     # ------------------------------------------------------------------
+    # Budget helpers
+    # ------------------------------------------------------------------
+
+    def _charge(self, tokens: int) -> None:
+        """Add *tokens* to the running spend counter."""
+        self._tokens_used += tokens
+
+    def _over_budget(self) -> bool:
+        """True when token budget OR wall-clock timeout is exceeded."""
+        if self._tokens_used >= TOKEN_BUDGET:
+            logger.warning(
+                "Investigation token budget exhausted (%d/%d tokens).",
+                self._tokens_used, TOKEN_BUDGET,
+            )
+            return True
+        elapsed = time.monotonic() - self._started_at
+        if elapsed >= INVESTIGATION_TIMEOUT_S:
+            logger.warning(
+                "Investigation timeout after %.0fs (limit %ds).", elapsed, INVESTIGATION_TIMEOUT_S
+            )
+            return True
+        return False
+
+    def _llm(self, messages: List[Dict], max_tokens: int = LLM_CALL_MAX_TOKENS) -> str:
+        """Wrapper that calls _llm_call, charges tokens, and returns content."""
+        content, tokens = _llm_call(messages, max_tokens=max_tokens, tags=self._tags)
+        self._charge(tokens)
+        return content
+
+    # ------------------------------------------------------------------
     # Core investigation loop
     # ------------------------------------------------------------------
 
     def _run_investigation(self, inv_id: str, question: str) -> Dict:
+        self._started_at = time.monotonic()
+        self._tokens_used = 0
+
         # --- Step A: build business context ---
         self._emit({"type": "progress", "stage": "retrieving_context"})
         business_context = self._get_business_context()
@@ -341,6 +406,15 @@ class InvestigationOrchestrator:
         replan_cycles = 0
 
         for step_index, step_plan in enumerate(plan[:MAX_STEPS]):
+            # ── Budget gate ───────────────────────────────────────────────
+            if self._over_budget():
+                self._emit({
+                    "type": "budget_exceeded",
+                    "tokens_used": self._tokens_used,
+                    "steps_completed": len(completed_steps),
+                })
+                break
+
             sub_question = step_plan["sub_question"]
             reasoning = step_plan.get("reasoning", "")
 
@@ -388,7 +462,7 @@ class InvestigationOrchestrator:
             })
 
             # Dynamic replanning — should we continue, modify, or conclude?
-            if step_index < len(plan) - 1 and replan_cycles < MAX_REPLAN_CYCLES:
+            if step_index < len(plan) - 1 and replan_cycles < MAX_REPLAN_CYCLES and not self._over_budget():
                 decision = self._decide_next(question, completed_steps, plan[step_index + 1:])
                 if decision["action"] == "conclude":
                     self._emit({"type": "progress", "stage": "concluding_early"})
@@ -429,7 +503,17 @@ class InvestigationOrchestrator:
             except Exception as exc:
                 logger.warning("Auto-import recommendations failed (non-fatal): %s", exc)
 
-        self._emit({"type": "completed", "investigation_id": inv_id})
+        elapsed_s = round(time.monotonic() - self._started_at, 1)
+        self._emit({
+            "type": "completed",
+            "investigation_id": inv_id,
+            "tokens_used": self._tokens_used,
+            "elapsed_s": elapsed_s,
+        })
+        logger.info(
+            "Investigation %s completed: %d steps, %d tokens, %.1fs",
+            inv_id, len(completed_steps), self._tokens_used, elapsed_s,
+        )
         return self.get_investigation(inv_id)
 
     # ------------------------------------------------------------------
@@ -473,7 +557,7 @@ class InvestigationOrchestrator:
             )},
         ]
 
-        raw = _llm_call(messages, max_tokens=1500, tags=self._tags)
+        raw = self._llm(messages, max_tokens=1500)
         parsed = _parse_json(raw)
 
         if parsed and isinstance(parsed.get("steps"), list) and parsed["steps"]:
@@ -562,7 +646,7 @@ class InvestigationOrchestrator:
         ]
 
         try:
-            return _llm_call(messages, max_tokens=300, tags=self._tags).strip()
+            return self._llm(messages, max_tokens=300).strip()
         except Exception:
             return result_text[:500]
 
@@ -608,7 +692,7 @@ class InvestigationOrchestrator:
         ]
 
         try:
-            raw = _llm_call(messages, max_tokens=600, tags=self._tags)
+            raw = self._llm(messages, max_tokens=600)
             parsed = _parse_json(raw)
             if parsed and parsed.get("action") in ("continue", "modify", "conclude"):
                 return parsed
@@ -661,7 +745,7 @@ class InvestigationOrchestrator:
         ]
 
         try:
-            raw = _llm_call(messages, max_tokens=2500, tags=self._tags)
+            raw = self._llm(messages, max_tokens=2500)
             parsed = _parse_json(raw)
             if parsed and parsed.get("headline"):
                 return parsed
