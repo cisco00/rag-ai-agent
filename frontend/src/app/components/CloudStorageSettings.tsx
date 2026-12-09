@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
     Cloud, Upload, Trash2, CheckCircle2, AlertCircle,
-    RefreshCw, Eye, EyeOff, ExternalLink, HardDrive,
-    Clock, FileText, Download
+    RefreshCw, Eye, EyeOff, HardDrive,
+    Clock, FileText
 } from 'lucide-react';
 import { api } from '../../lib/api';
 

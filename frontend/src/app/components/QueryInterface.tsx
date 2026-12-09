@@ -1,19 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   BarChart3,
   Send,
   Loader2,
-  Cpu,
   Search,
-  History,
-  ChevronRight,
   Plus,
-  Settings,
-  PanelLeftClose,
-  PanelLeft,
-  LogOut,
   CheckCircle2,
-  AlertCircle,
   Brain,
   FileDown,
   Share2,
@@ -35,9 +27,7 @@ import {
   BookMarked,
   FileSpreadsheet,
   Database,
-  Sparkles,
   ChevronDown,
-  ChevronUp,
   GitMerge,
   Pencil,
 } from 'lucide-react';
@@ -446,7 +436,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
       }
 
       // Use SSE streaming endpoint
-      const baseUrl = (window as any).__VANTAGE_API_URL__ || import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const baseUrl = (window as any).__VELA_API_URL__ || (import.meta as any).env.VITE_API_URL || 'http://localhost:8000';
       const accessToken = localStorage.getItem('vela_access_token');
       const apiKey = localStorage.getItem('vela_api_key');
 

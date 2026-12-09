@@ -16,7 +16,7 @@ interface Props {
   onNavigate?: (view: string) => void;
 }
 
-const API_BASE = (window as any).__VANTAGE_API_URL__ || import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API_BASE = (window as any).__VELA_API_URL__ || (import.meta as any).env.VITE_API_URL || 'http://localhost:8000';
 
 const POLL_INTERVAL_MS = 30_000; // 30 s
 

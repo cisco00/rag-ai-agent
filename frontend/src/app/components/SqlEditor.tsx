@@ -13,10 +13,10 @@
  */
 
 import { useEffect, useRef, useCallback } from 'react';
-import { EditorState, Compartment } from '@codemirror/state';
+import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, placeholder as cmPlaceholder, lineNumbers, highlightActiveLine } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { sql, SQLDialect, schemaCompletionSource } from '@codemirror/lang-sql';
+import { sql } from '@codemirror/lang-sql';
 import { autocompletion, completionKeymap, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
@@ -55,7 +55,6 @@ function buildCompletionSource(schema?: SqlSchema) {
     // After a dot: suggest columns for the named table
     if (dotIdx > 0) {
       const tablePart = text.slice(0, dotIdx).toLowerCase();
-      const colPart   = text.slice(dotIdx + 1);
       const match = tableNames.find(t => t.toLowerCase() === tablePart);
       if (match) {
         const cols = columnMap[match] ?? [];

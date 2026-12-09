@@ -1,56 +1,62 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Menu, Loader2 } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
-import { Dashboard } from './components/Dashboard';
-import { DatabaseConfig } from './components/DatabaseConfig';
-import { FileImport } from './components/FileImport';
-import { QueryInterface } from './components/QueryInterface';
-import { Reports } from './components/Reports';
+// ── Always-needed (auth flow + shell) ────────────────────────────────────────
 import { AuthPage, OrgRegisterForm } from './components/AuthPage';
-import { ScheduledReports } from './components/ScheduledReports';
-import { DataTransformation } from './components/DataTransformation';
-import { AdvancedAnalytics } from './components/AdvancedAnalytics';
-import { RealTimeStreaming } from './components/RealTimeStreaming';
-import { DataManagement } from './components/DataManagement';
-import { TableExplorer } from './components/TableExplorer';
-import { BrandingSettings } from './components/BrandingSettings';
-import { Insights } from './components/Insights';
-import { AlertsManager } from './components/AlertsManager';
-import { DashboardsView } from './components/DashboardsView';
-import { DataProfiler } from './components/DataProfiler';
 import { LandingPage } from './components/LandingPage';
-import { AdminPanel } from './components/AdminPanel';
-import { AboutPage } from './components/AboutPage';
-import { Integrations } from './components/Integrations';
-import { UsageAnalytics } from './components/UsageAnalytics';
+import { SetupWizard } from './components/SetupWizard';
 import { UpdateBanner } from './components/UpdateBanner';
 import { TrialBanner } from './components/TrialBanner';
 import { OfflineBanner } from './components/OfflineBanner';
-import { SetupWizard } from './components/SetupWizard';
 import { SharedView } from './components/SharedView';
 import { EmbedView } from './components/EmbedView';
-import { QueryHistoryBrowser } from './components/QueryHistoryBrowser';
-import { QueryTemplatesLibrary } from './components/QueryTemplatesLibrary';
-import { GoogleSheetsSync } from './components/GoogleSheetsSync';
-import { SchemaDiagram } from './components/SchemaDiagram';
-import { TwoFactorSettings } from './components/TwoFactorSettings';
-import { DataPermissions } from './components/DataPermissions';
-import { DataCatalog } from './components/DataCatalog';
-import { AuditTrail } from './components/AuditTrail';
-import { SSOConfig } from './components/SSOConfig';
-import { CloudStorageSettings } from './components/CloudStorageSettings';
 import { SharedDashboard } from './components/SharedDashboard';
-import { DataQualityMonitor } from './components/DataQualityMonitor';
-const NotebookView = lazy(() =>
-  import('./components/NotebookView').then(m => ({ default: m.NotebookView }))
-);
-import { DataAccessManager } from './components/DataAccessManager';
-import { BusinessProfileSetup } from './components/BusinessProfileSetup';
-import NotificationCenter from './components/NotificationCenter';
-import { ApiKeyManager } from './components/ApiKeyManager';
-import { BIOverview } from './components/BIOverview';
-import { InvestigationsCenter } from './components/InvestigationsCenter';
-import { RecommendationsCenter } from './components/RecommendationsCenter';
+
+// ── Lazy-loaded feature views ─────────────────────────────────────────────────
+const lazy_ = <T extends React.ComponentType<any>>(
+  loader: () => Promise<{ [k: string]: T }>
+, name: string) =>
+  lazy(() => loader().then(m => ({ default: m[name] as T })));
+
+const Dashboard           = lazy_(() => import('./components/Dashboard'),           'Dashboard');
+const DatabaseConfig      = lazy_(() => import('./components/DatabaseConfig'),      'DatabaseConfig');
+const FileImport          = lazy_(() => import('./components/FileImport'),          'FileImport');
+const QueryInterface      = lazy_(() => import('./components/QueryInterface'),      'QueryInterface');
+const Reports             = lazy_(() => import('./components/Reports'),             'Reports');
+const ScheduledReports    = lazy_(() => import('./components/ScheduledReports'),    'ScheduledReports');
+const DataTransformation  = lazy_(() => import('./components/DataTransformation'),  'DataTransformation');
+const AdvancedAnalytics   = lazy_(() => import('./components/AdvancedAnalytics'),   'AdvancedAnalytics');
+const RealTimeStreaming    = lazy_(() => import('./components/RealTimeStreaming'),   'RealTimeStreaming');
+const DataManagement      = lazy_(() => import('./components/DataManagement'),      'DataManagement');
+const TableExplorer       = lazy_(() => import('./components/TableExplorer'),      'TableExplorer');
+const BrandingSettings    = lazy_(() => import('./components/BrandingSettings'),   'BrandingSettings');
+const Insights            = lazy_(() => import('./components/Insights'),           'Insights');
+const AlertsManager       = lazy_(() => import('./components/AlertsManager'),      'AlertsManager');
+const DashboardsView      = lazy_(() => import('./components/DashboardsView'),     'DashboardsView');
+const DataProfiler        = lazy_(() => import('./components/DataProfiler'),       'DataProfiler');
+const AdminPanel          = lazy_(() => import('./components/AdminPanel'),         'AdminPanel');
+const AboutPage           = lazy_(() => import('./components/AboutPage'),          'AboutPage');
+const Integrations        = lazy_(() => import('./components/Integrations'),       'Integrations');
+const UsageAnalytics      = lazy_(() => import('./components/UsageAnalytics'),     'UsageAnalytics');
+const QueryHistoryBrowser = lazy_(() => import('./components/QueryHistoryBrowser'),'QueryHistoryBrowser');
+const QueryTemplatesLibrary = lazy_(() => import('./components/QueryTemplatesLibrary'), 'QueryTemplatesLibrary');
+const GoogleSheetsSync    = lazy_(() => import('./components/GoogleSheetsSync'),   'GoogleSheetsSync');
+const SchemaDiagram       = lazy_(() => import('./components/SchemaDiagram'),      'SchemaDiagram');
+const TwoFactorSettings   = lazy_(() => import('./components/TwoFactorSettings'),  'TwoFactorSettings');
+const DataPermissions     = lazy_(() => import('./components/DataPermissions'),    'DataPermissions');
+const DataCatalog         = lazy_(() => import('./components/DataCatalog'),        'DataCatalog');
+const AuditTrail          = lazy_(() => import('./components/AuditTrail'),         'AuditTrail');
+const SSOConfig           = lazy_(() => import('./components/SSOConfig'),          'SSOConfig');
+const CloudStorageSettings = lazy_(() => import('./components/CloudStorageSettings'), 'CloudStorageSettings');
+const DataQualityMonitor  = lazy_(() => import('./components/DataQualityMonitor'), 'DataQualityMonitor');
+const NotebookView        = lazy_(() => import('./components/NotebookView'),       'NotebookView');
+const DataAccessManager   = lazy_(() => import('./components/DataAccessManager'),  'DataAccessManager');
+const BusinessProfileSetup = lazy_(() => import('./components/BusinessProfileSetup'), 'BusinessProfileSetup');
+const NotificationCenter  = lazy(() => import('./components/NotificationCenter').then(m => ({ default: m.default })));
+const ApiKeyManager       = lazy_(() => import('./components/ApiKeyManager'),      'ApiKeyManager');
+const BIOverview          = lazy_(() => import('./components/BIOverview'),         'BIOverview');
+const InvestigationsCenter = lazy_(() => import('./components/InvestigationsCenter'), 'InvestigationsCenter');
+const RecommendationsCenter = lazy_(() => import('./components/RecommendationsCenter'), 'RecommendationsCenter');
 import { api, clearSession, getApiKey, getAccessToken, isDesktopMode } from '../lib/api';
 import { secureStorage } from '../lib/secureStorage';
 import { getLicenseManager, type LicenseManager } from '../lib/license';
@@ -235,7 +241,7 @@ export default function App() {
     if (!refreshToken) return;
 
     console.log('[App] Access token expired on startup — proactively refreshing...');
-    fetch(`${window.__VANTAGE_API_URL__ || import.meta.env.VITE_API_URL || 'http://localhost:8000'}/auth/refresh`, {
+    fetch(`${(window as any).__VANTAGE_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000'}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: refreshToken }),
@@ -521,6 +527,7 @@ export default function App() {
         )}
 
         <main className="flex-1 overflow-auto">
+          <Suspense fallback={<div className="flex-1 flex items-center justify-center h-full"><Loader2 className="size-8 animate-spin text-indigo-400" /></div>}>
           {currentView === 'dashboard' && (
             <Dashboard
               onNavigate={(view, query) => {
@@ -566,7 +573,7 @@ export default function App() {
           {currentView === 'scheduled' && (
             isOrgAdmin
               ? (!desktop || !license || license.hasFeature('scheduled_reports') ? <ScheduledReports apiKey={apiKey!} /> : <FeatureLockedMessage feature="Scheduled Reports" />)
-              : <AccessDenied view="Scheduled Reports" onNavigate={setCurrentView} />
+              : <AccessDenied view="Scheduled Reports" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'transform' && (!desktop || !license || license.hasFeature('data_transformations')
             ? <DataTransformation apiKey={apiKey!} initialJoin={joinToTransform} />
@@ -618,17 +625,17 @@ export default function App() {
           {currentView === 'admin' && (
             isOrgAdmin || user?.is_superuser
               ? (!desktop || !license || license.hasFeature('admin_panel') ? <AdminPanel /> : <FeatureLockedMessage feature="Admin Panel" />)
-              : <AccessDenied view="Admin Console" onNavigate={setCurrentView} />
+              : <AccessDenied view="Admin Console" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'branding' && (
             isOrgAdmin
               ? <BrandingSettings onBrandingChange={(b) => setBranding(b)} />
-              : <AccessDenied view="Branding" onNavigate={setCurrentView} />
+              : <AccessDenied view="Branding" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'settings' && (
             isOrgAdmin
               ? <AuthPage onLoginSuccess={() => {}} existingKey={apiKey} isSettingsMode={true} user={user} />
-              : <AccessDenied view="Invite Members" onNavigate={setCurrentView} />
+              : <AccessDenied view="Invite Members" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'setup' && (
             <SetupWizard
@@ -648,41 +655,38 @@ export default function App() {
           {currentView === 'audit' && (
             isOrgAdmin
               ? <AuditTrail />
-              : <AccessDenied view="Audit Trail" onNavigate={setCurrentView} />
+              : <AccessDenied view="Audit Trail" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'sso' && (
             isOrgAdmin
               ? <SSOConfig />
-              : <AccessDenied view="SSO / SAML" onNavigate={setCurrentView} />
+              : <AccessDenied view="SSO / SAML" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'cloud-storage' && (
             isOrgAdmin
               ? <div className="p-8 max-w-3xl mx-auto"><CloudStorageSettings /></div>
-              : <AccessDenied view="Cloud Storage" onNavigate={setCurrentView} />
+              : <AccessDenied view="Cloud Storage" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'integrations' && (!desktop || !license || license.hasFeature('integrations') ? <Integrations /> : <FeatureLockedMessage feature="Integrations" />)}
           {currentView === 'billing' && (
             isOrgAdmin
               ? <UsageAnalytics />
-              : <AccessDenied view="Usage & Billing" onNavigate={setCurrentView} />
+              : <AccessDenied view="Usage & Billing" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'quality' && <DataQualityMonitor apiKey={apiKey!} />}
-          {currentView === 'notebook' && (
-            <Suspense fallback={<div className="flex-1 flex items-center justify-center"><Loader2 className="size-8 animate-spin text-indigo-400" /></div>}>
-              <NotebookView apiKey={apiKey!} />
-            </Suspense>
-          )}
+          {currentView === 'notebook' && <NotebookView apiKey={apiKey!} />}
           {currentView === 'data-access' && (
             isOrgAdmin
               ? <DataAccessManager />
-              : <AccessDenied view="Access Requests" onNavigate={setCurrentView} />
+              : <AccessDenied view="Access Requests" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'business-profile' && (
             isOrgAdmin
               ? <BusinessProfileSetup inline onSaved={() => {}} />
-              : <AccessDenied view="Business Profile" onNavigate={setCurrentView} />
+              : <AccessDenied view="Business Profile" onNavigate={(v) => setCurrentView(v as View)} />
           )}
           {currentView === 'api-keys' && <ApiKeyManager />}
+          </Suspense>
         </main>
       </div>
 

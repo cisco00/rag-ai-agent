@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSessionStorage } from '../../hooks/useSessionStorage';
 import {
   Radio, Play, Pause, RotateCcw, Activity, Wifi, WifiOff,
-  AlertTriangle, Download, Snowflake, Zap, Bell, BellOff,
-  Plus, Trash2, TestTube2, X, ChevronDown, Database, Rss,
+  AlertTriangle, Download, Snowflake, Zap, Bell,
+  Plus, Trash2, TestTube2, X, Database, Rss,
   CheckCircle2, Settings,
 } from 'lucide-react';
 import {
@@ -106,7 +106,7 @@ function StreamSourceModal({
     if (!existing) { setErr('Save the source first, then test it.'); return; }
     setTesting(true); setTestResult(null);
     try {
-      const res = await api.post(`/stream-sources/${existing.id}/test`, {});
+      const res = await api.post(`/stream-sources/${existing.id}/test`, {}) as any;
       setTestResult({ ok: true, msg: res.topic_exists
         ? `Connected ✓  Topic "${topic}" found.`
         : `Connected ✓  Topic "${topic}" NOT found — check the name.` });
@@ -253,7 +253,7 @@ function StreamSourceModal({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function RealTimeStreaming({ apiKey }: RealTimeStreamingProps) {
+export function RealTimeStreaming({ apiKey: _apiKey }: RealTimeStreamingProps) {
   // ── Mode: 'table' = SQL poll, 'stream' = Kafka/CDC push ──────────────────
   const [mode, setMode] = useSessionStorage<'table' | 'stream'>('rt_mode', 'table');
 
@@ -538,7 +538,7 @@ export function RealTimeStreaming({ apiKey }: RealTimeStreamingProps) {
     const vals = dataPoints.map(d => d[col]).filter((v): v is number => typeof v === 'number');
     if (!vals.length) return null;
     const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-    return { current: vals.at(-1)!, avg, min: Math.min(...vals), max: Math.max(...vals), col };
+    return { current: vals[vals.length - 1]!, avg, min: Math.min(...vals), max: Math.max(...vals), col };
   })();
 
   const latestAnomaly = anomalyEnabled ? [...dataPoints].reverse().find(p => p.isAnomaly) : undefined;

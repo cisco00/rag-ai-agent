@@ -606,8 +606,8 @@ export function DashboardsView({
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium truncate">{d.name}</span>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  {d.is_shared ? <Users className="size-3 text-blue-600" title="Shared with role" /> : null}
-                  {d.is_public ? <Globe className="size-3 text-green-600" title="Publicly shared" /> : null}
+                  {d.is_shared ? <Users className="size-3 text-blue-600" aria-label="Shared with role" /> : null}
+                  {d.is_public ? <Globe className="size-3 text-green-600" aria-label="Publicly shared" /> : null}
                   {hasManageDashboards && d.created_by === user?.id && (
                     confirmDeleteId === d.id ? (
                       <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>

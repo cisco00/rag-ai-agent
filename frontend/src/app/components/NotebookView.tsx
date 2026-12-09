@@ -141,7 +141,7 @@ function renderMarkdown(src: string): string {
 // ── Pin-to-Dashboard modal ────────────────────────────────────────────────────
 
 function PinModal({
-  cell,
+  cell: _cell,
   dashboards,
   onPin,
   onClose,

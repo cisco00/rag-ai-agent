@@ -11,7 +11,7 @@
  */
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Sheet, RefreshCw, Plus, Trash2, Play, CheckCircle,
+  RefreshCw, Plus, Trash2, Play, CheckCircle,
   XCircle, Clock, ExternalLink, AlertCircle, Link, Loader2, FileSpreadsheet,
 } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -422,7 +422,7 @@ export function GoogleSheetsSync({ initialQuery }: GoogleSheetsSyncProps) {
                  className="underline font-medium">Google Cloud Console → Credentials</a>:
             </p>
             <code className="block text-xs bg-amber-100 text-amber-900 px-2 py-1.5 rounded break-all select-all">
-              {(import.meta.env.VITE_API_URL || window.location.origin)}/sheets/callback
+              {((import.meta as any).env.VITE_API_URL || window.location.origin)}/sheets/callback
             </code>
           </div>
         </div>

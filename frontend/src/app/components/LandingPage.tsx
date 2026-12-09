@@ -1,4 +1,4 @@
-import { BarChart3, MessageSquare, Zap, Database, TrendingUp, Clock, Shield, Users, ArrowRight, CheckCircle, Sparkles } from 'lucide-react';
+import { BarChart3, MessageSquare, Zap, Database, TrendingUp, Clock, ArrowRight, CheckCircle, Sparkles } from 'lucide-react';
 
 interface LandingPageProps {
   onGetStarted: () => void;

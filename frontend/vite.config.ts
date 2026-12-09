@@ -64,14 +64,21 @@ export default defineConfig({
         // initial JS payload is smaller.  Each chunk is only downloaded when the
         // route/component that needs it is first rendered.
         manualChunks(id) {
-          // React Flow (ER diagram) — loaded only on the Schema Diagram view
+          // React Flow (ER diagram) — loaded only on Schema Diagram view
           if (id.includes('node_modules/@xyflow')) return 'vendor-reactflow'
-          // xlsx (spreadsheet parsing/export) — loaded only on file import/export
+          // xlsx — loaded only on file import/export
           if (id.includes('node_modules/xlsx')) return 'vendor-xlsx'
-          // Recharts is already pre-bundled by esbuild into .prebundle/recharts.js;
-          // mark it as its own chunk so it doesn't bloat the main bundle.
+          // Recharts pre-bundled by esbuild
           if (id.includes('.prebundle/recharts')) return 'vendor-recharts'
-          // All other node_modules into a stable vendor chunk for long-term caching.
+          // CodeMirror — loaded only on SQL editor / notebook views
+          if (id.includes('node_modules/@codemirror') || id.includes('node_modules/codemirror')) return 'vendor-codemirror'
+          // Heavy AI/ML libs
+          if (id.includes('node_modules/compromise') || id.includes('node_modules/natural')) return 'vendor-nlp'
+          // Date/time utilities
+          if (id.includes('node_modules/date-fns') || id.includes('node_modules/dayjs') || id.includes('node_modules/luxon')) return 'vendor-date'
+          // React core — tiny, always needed
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) return 'vendor-react'
+          // Remaining node_modules into a stable vendor chunk
           if (id.includes('node_modules')) return 'vendor'
         },
       },

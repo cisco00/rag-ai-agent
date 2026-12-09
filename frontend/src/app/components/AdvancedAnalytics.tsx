@@ -6,7 +6,6 @@ import { AnalyticsInterpretation } from './AnalyticsInterpretation';
 import {
   ComposedChart, Area, Line, ScatterChart, Scatter,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-  ReferenceDot,
 } from 'recharts';
 
 interface AdvancedAnalyticsProps {

@@ -33,7 +33,7 @@ interface AlertHistory {
 const OPERATORS = ['>', '<', '>=', '<=', '==', '!=', 'pct_change_gt', 'pct_change_lt'];
 const AGGREGATES = ['avg', 'sum', 'count', 'min', 'max'];
 
-export function AlertsManager({ apiKey }: { apiKey: string }) {
+export function AlertsManager({ apiKey: _apiKey }: { apiKey: string }) {
   const [alerts, setAlerts] = useState<AlertRule[]>([]);
   const [history, setHistory] = useState<AlertHistory[]>([]);
   const [showCreate, setShowCreate] = useState(false);

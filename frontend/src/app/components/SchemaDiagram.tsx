@@ -124,7 +124,6 @@ function autoLayout(
   tables.forEach((t, i) => {
     const col = i % COLS;
     const row = Math.floor(i / COLS);
-    const colCount = (columns[t] ?? []).length;
     const prevH = row > 0
       ? tables.slice(0, row * COLS).reduce((acc, t2) => {
           const h = HEADER_H + (columns[t2] ?? []).length * ROW_H + 16;
@@ -162,9 +161,8 @@ interface TableNodeData {
 }
 
 function TableNode({ data, id }: NodeProps) {
-  const d = data as TableNodeData;
+  const d = data as unknown as TableNodeData;
   const cols = d.columns ?? [];
-  const h = d.isCollapsed ? HEADER_H : HEADER_H + cols.length * ROW_H + 16;
 
   const headerBg = d.isJoinLeft  ? '#0369a1'
                  : d.isJoinRight ? '#7c3aed'
@@ -278,8 +276,8 @@ const nodeTypes = { tableNode: TableNode };
 
 // ── Inner component (needs ReactFlowProvider) ─────────────────────────────────
 
-function SchemaDiagramInner({ onRunQuery, onSendToTransform, onNavigate }: SchemaDiagramProps) {
-  const { fitView, getNodes } = useReactFlow();
+function SchemaDiagramInner({ onRunQuery, onSendToTransform, onNavigate: _onNavigate }: SchemaDiagramProps) {
+  const { getNodes } = useReactFlow();
 
   // ── Data state ───────────────────────────────────────────────────────────────
   const [data,       setData]       = useState<DiagramData | null>(null);
@@ -304,8 +302,8 @@ function SchemaDiagramInner({ onRunQuery, onSendToTransform, onNavigate }: Schem
   const [showSql,     setShowSql]     = useState(false);
 
   // ── React Flow state ─────────────────────────────────────────────────────────
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -645,7 +643,7 @@ function SchemaDiagramInner({ onRunQuery, onSendToTransform, onNavigate }: Schem
             <Controls showInteractive={false} />
             <MiniMap
               nodeColor={n => {
-                const d = n.data as TableNodeData;
+                const d = n.data as unknown as TableNodeData;
                 return d.isJoinLeft ? '#0369a1' : d.isJoinRight ? '#7c3aed' : d.isSelected ? '#6366f1' : '#1e293b';
               }}
               maskColor="rgba(248, 250, 252, 0.7)"

@@ -342,7 +342,7 @@ function IndividualRegisterForm({ setError, isLoading, setIsLoading, onLoginSucc
 
 // ── Organisation registration form (existing multi-step flow) ─────────────────
 
-export function OrgRegisterForm({ setNewApiKey, setStep, setError, isLoading, setIsLoading, onLoginSuccess, onBack }: RegisterFormProps & { onLoginSuccess?: any; onBack: () => void }) {
+export function OrgRegisterForm({ setNewApiKey, setStep: _setStep, setError, isLoading, setIsLoading, onLoginSuccess, onBack }: RegisterFormProps & { onLoginSuccess?: any; onBack: () => void }) {
     const [orgName, setOrgName]           = useState('');
     const [regEmail, setRegEmail]         = useState('');
     const [regPassword, setRegPassword]   = useState('');
@@ -872,7 +872,7 @@ interface AuthPageProps {
     user?: { permissions?: string[]; role?: string; email?: string };
     existingKey?: string | null;
 }
-export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existingKey }: AuthPageProps) {
+export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existingKey: _existingKey }: AuthPageProps) {
     const hasManageUsers = (Array.isArray(user?.permissions) && user.permissions.includes('MANAGE_USERS')) || 
                            (user?.role === 'owner' || user?.role === 'admin');
     const [activeTab, setActiveTab] = useState<AuthTab>(

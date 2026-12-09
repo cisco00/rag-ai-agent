@@ -8,7 +8,7 @@ interface DataManagementProps {
     user?: { permissions?: string[] };
 }
 
-export function DataManagement({ apiKey, onConfigured, user }: DataManagementProps) {
+export function DataManagement({ apiKey, onConfigured: _onConfigured, user }: DataManagementProps) {
     const hasMutatePerm = Array.isArray(user?.permissions) && user.permissions.includes('MUTATE_TABLES');
 
     const [tables, setTables] = useState<string[]>([]);

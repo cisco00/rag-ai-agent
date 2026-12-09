@@ -17,10 +17,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { api } from '../../lib/api';
 import {
-  Table2, Search, SlidersHorizontal, ChevronDown, ChevronRight,
+  Table2, Search, SlidersHorizontal, ChevronRight,
   RefreshCw, Loader2, AlertCircle, Key, Link2, Eye, Columns,
-  ArrowUpDown, ArrowUp, ArrowDown, Info, Hash, CheckCircle2,
-  XCircle, GitFork, Shield,
+  ArrowUpDown, ArrowUp, ArrowDown,
+  GitFork,
 } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -126,8 +126,8 @@ function ColumnPanel({
               {columns.map(col => (
                 <div key={col.name} className="flex items-start gap-2 py-2 border-b border-gray-50 last:border-0">
                   <div className="flex flex-col gap-0.5 w-5 shrink-0 mt-0.5">
-                    {col.is_pk && <Key className="w-3 h-3 text-amber-500" title="Primary key" />}
-                    {col.is_fk && <Link2 className="w-3 h-3 text-blue-400" title="Foreign key" />}
+                    {col.is_pk && <Key className="w-3 h-3 text-amber-500" aria-label="Primary key" />}
+                    {col.is_fk && <Link2 className="w-3 h-3 text-blue-400" aria-label="Foreign key" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">

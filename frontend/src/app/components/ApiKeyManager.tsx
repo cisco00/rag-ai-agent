@@ -62,7 +62,7 @@ export function ApiKeyManager() {
 
   useEffect(() => {
     api.get('/auth/api-key')
-      .then((d: ApiKeyData) => setData(d))
+      .then((d: unknown) => setData(d as ApiKeyData))
       .catch((e: any) => setError(e?.message || 'Failed to load API key'))
       .finally(() => setLoading(false));
   }, []);

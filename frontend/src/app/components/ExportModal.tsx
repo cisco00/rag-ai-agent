@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { X, FileDown, FileText, Presentation, CheckCircle, Table2, FileSpreadsheet } from 'lucide-react';
-import { api } from '../../lib/api';
 
 interface ExportModalProps {
   message: any;

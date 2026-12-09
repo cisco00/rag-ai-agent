@@ -14,7 +14,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   X, Loader2, AlertCircle, LayoutGrid, BookOpen, History,
-  Calendar, BookMarked, Zap, ChevronRight, ExternalLink,
+  Calendar, BookMarked, Zap, ExternalLink,
   Search, Info,
 } from 'lucide-react';
 import { api } from '../../lib/api';

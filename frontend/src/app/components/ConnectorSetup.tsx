@@ -16,7 +16,7 @@
  * when isOrgAdmin is true in App.tsx).
  */
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { SqlEditor } from './SqlEditor';
 import { api } from '../../lib/api';
 import {
@@ -33,29 +33,22 @@ import {
   Database,
   Table2,
   Key,
-  Link,
-  Eye,
   Code,
   ClipboardList,
   Settings2,
   Trash2,
-  Power,
   PowerOff,
   ChevronRight,
   ChevronDown,
-  ChevronLeft,
   ArrowLeft,
-  Clock,
   Activity,
   Shield,
   Lock,
   FileText,
   Terminal,
-  HelpCircle,
   RotateCcw,
   Search,
   Play,
-  Square,
   Sparkles,
 } from 'lucide-react';
 
@@ -379,7 +372,7 @@ function SetupWizard({ onDone }: { onDone: () => void }) {
   const [issuing, setIssuing] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
 
-  const apiUrl = window.__VELA_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'https://api.your-vela-domain.com';
+  const apiUrl = (window as any).__VELA_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'https://api.your-vela-domain.com';
 
   const issueToken = async () => {
     setIssuing(true);

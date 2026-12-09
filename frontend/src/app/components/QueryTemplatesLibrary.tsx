@@ -8,8 +8,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   BookMarked, Plus, Search, X, Play, Edit2, Trash2,
-  Tag, Clock, TrendingUp, ChevronDown, ChevronUp,
-  Sparkles, Check, Copy, Info,
+  Tag, Clock, TrendingUp,
+  Check, Copy,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 

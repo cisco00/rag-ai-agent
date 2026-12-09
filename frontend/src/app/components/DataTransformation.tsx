@@ -4,7 +4,7 @@ import {
   Trash2, ArrowRightLeft, Save, FolderOpen, BarChart2,
   GripVertical, X, ChevronDown, ChevronUp, Download,
   Lightbulb, MessageSquare, Send, RotateCcw,
-  Clock, Layers, CheckSquare, Square, RefreshCw,
+  Clock, Layers, RefreshCw,
   AlertTriangle, BookOpen, Sparkles, GitBranch,
 } from 'lucide-react';
 import { PipelineCanvas } from './PipelineCanvas';

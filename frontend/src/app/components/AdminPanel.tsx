@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Users, Activity, BarChart, Server, Search, Calendar, Shield, ExternalLink, RefreshCw, ArrowUpCircle, Terminal, Copy, Check, Clock } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Users, Activity, BarChart, Server, Search, ExternalLink, RefreshCw, ArrowUpCircle, Terminal, Copy, Check, Clock } from 'lucide-react';
 import { api } from '../../lib/api';
 
 interface AdminStats {

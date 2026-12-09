@@ -35,10 +35,10 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  Database, Table2, AlertTriangle, CheckCircle2, Play,
+  Database, AlertTriangle, CheckCircle2, Play,
   Plus, Trash2, ChevronDown, ChevronUp, Loader2,
-  ArrowDownToLine, Zap, GitBranch, Download, FileDown,
-  Mail, Filter, Shield,
+  ArrowDownToLine, GitBranch, Download, FileDown,
+  Mail, Shield,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 
@@ -85,15 +85,14 @@ interface EmailNodeData {
   attach_export: boolean;
 }
 
-type NodeData = SourceNodeData | SinkNodeData | TransformNodeData | ExportNodeData | ConditionalNodeData | EmailNodeData;
 
 // ── Shared input style ────────────────────────────────────────────────────────
 const inp = "px-2 py-1.5 border border-gray-300 rounded text-xs w-full focus:outline-none focus:ring-1 focus:ring-blue-400";
 const sel_cls = `${inp} bg-white`;
 
 // ── Source Node ───────────────────────────────────────────────────────────────
-function SourceNode({ id, data }: NodeProps) {
-  const d = data as SourceNodeData;
+function SourceNode({ data }: NodeProps) {
+  const d = data as unknown as SourceNodeData;
   const [tables, setTables] = useState<string[]>([]);
   useEffect(() => {
     api.get<any>('/tables').then(r => setTables(r?.tables ?? r ?? [])).catch(() => {});
@@ -127,7 +126,7 @@ function SourceNode({ id, data }: NodeProps) {
 
 // ── Sink Node ─────────────────────────────────────────────────────────────────
 function SinkNode({ data }: NodeProps) {
-  const d = data as SinkNodeData;
+  const d = data as unknown as SinkNodeData;
   return (
     <div className="bg-white border-2 border-emerald-500 rounded-xl shadow-lg min-w-[180px]">
       <Handle type="target" position={Position.Top} id="input"
@@ -147,7 +146,7 @@ function SinkNode({ data }: NodeProps) {
 
 // ── Error Sink Node ───────────────────────────────────────────────────────────
 function ErrorSinkNode({ data }: NodeProps) {
-  const d = data as SinkNodeData;
+  const d = data as unknown as SinkNodeData;
   return (
     <div className="bg-white border-2 border-red-500 rounded-xl shadow-lg min-w-[180px]">
       <Handle type="target" position={Position.Top} id="input"
@@ -167,13 +166,7 @@ function ErrorSinkNode({ data }: NodeProps) {
 
 // ── Export Node ───────────────────────────────────────────────────────────────
 function ExportNode({ data }: NodeProps) {
-  const d = data as ExportNodeData;
-  const fmtColors: Record<string, string> = {
-    xlsx: 'bg-green-500 border-green-600',
-    csv:  'bg-teal-500 border-teal-600',
-    json: 'bg-orange-500 border-orange-600',
-  };
-  const fmtClass = fmtColors[d.format ?? 'csv'] ?? fmtColors.csv;
+  const d = data as unknown as ExportNodeData;
   return (
     <div className={`bg-white border-2 ${d.format === 'xlsx' ? 'border-green-500' : d.format === 'json' ? 'border-orange-500' : 'border-teal-500'} rounded-xl shadow-lg min-w-[180px]`}>
       <Handle type="target" position={Position.Top} id="input"
@@ -201,7 +194,7 @@ function ExportNode({ data }: NodeProps) {
 
 // ── Conditional Node ──────────────────────────────────────────────────────────
 function ConditionalNode({ data }: NodeProps) {
-  const d = data as ConditionalNodeData;
+  const d = data as unknown as ConditionalNodeData;
   return (
     <div className="bg-white border-2 border-yellow-500 rounded-xl shadow-lg min-w-[220px]">
       <Handle type="target" position={Position.Top} id="input"
@@ -247,7 +240,7 @@ function ConditionalNode({ data }: NodeProps) {
 
 // ── Email Node ────────────────────────────────────────────────────────────────
 function EmailNode({ data }: NodeProps) {
-  const d = data as EmailNodeData;
+  const d = data as unknown as EmailNodeData;
   return (
     <div className="bg-white border-2 border-indigo-500 rounded-xl shadow-lg min-w-[220px]">
       <Handle type="target" position={Position.Top} id="input"
@@ -312,8 +305,8 @@ const COLOR_MAP: Record<string, { border: string; header: string; dot: string }>
   red:     { border: 'border-red-600',     header: 'bg-red-600',     dot: '#dc2626' },
 };
 
-function TransformNode({ id, data }: NodeProps) {
-  const d       = data as TransformNodeData;
+function TransformNode({ data }: NodeProps) {
+  const d       = data as unknown as TransformNodeData;
   const [open, setOpen] = useState(false);
   const color   = COLOR_MAP[OP_COLORS[d.opType] ?? 'gray'] ?? COLOR_MAP.gray;
   const label   = OP_LABELS[d.opType] ?? d.opType;
@@ -395,7 +388,7 @@ function TransformForm({
   params: Record<string, any>;
   onChange: (key: string, value: any) => void;
 }) {
-  const [cols, setCols] = useState<string[]>([]);
+  const [_cols, _setCols] = useState<string[]>([]);
   const [tables, setTables] = useState<string[]>([]);
 
   useEffect(() => {
@@ -821,7 +814,7 @@ const INITIAL_EDGES: Edge[] = [
     animated: true, style: { stroke: '#ef4444', strokeDasharray: '5 5' } },
 ];
 
-export function PipelineCanvas({ apiKey, initialJoin }: PipelineCanvasProps) {
+export function PipelineCanvas({ apiKey: _apiKey, initialJoin }: PipelineCanvasProps) {
   // If initialJoin is supplied (from Schema Diagram), pre-wire a source → join node
   const startNodes: Node[] = initialJoin ? [
     { id: 'n1', type: 'source-node',    position: { x: 180, y: 60 },

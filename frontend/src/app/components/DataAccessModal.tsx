@@ -55,7 +55,7 @@ export function DataAccessModal({
     Object.fromEntries(tables.map(t => [t.name, true]))
   );
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [_submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const totalRows = tables.reduce((s, t) => s + (t.estimated_rows ?? 0), 0);

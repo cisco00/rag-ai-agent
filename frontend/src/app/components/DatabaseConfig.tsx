@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Database, CheckCircle, AlertCircle, Loader2, Table, Plus, Eye, MessageSquare, Server } from 'lucide-react';
+import { Database, AlertCircle, Loader2, Table, Plus, Eye, Server } from 'lucide-react';
 import { api } from '../../lib/api';
 import { ConnectorSetup } from './ConnectorSetup';
 import { DatabaseExplorer } from './DatabaseExplorer';
@@ -20,7 +20,7 @@ export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps
     password: '',
     db_name: ''
   });
-  const [currentConnection, setCurrentConnection] = useState('');
+  const [_currentConnection, setCurrentConnection] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
