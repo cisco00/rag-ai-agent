@@ -1233,7 +1233,7 @@ export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existin
                     </div>
                     <div className="space-y-1">
                         <h1 className="text-4xl font-black text-slate-900 tracking-tighter">
-                            VANTAGE <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">AI</span>
+                            <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">VELA</span>
                         </h1>
                         <div className="flex items-center justify-center gap-2 text-slate-400 text-sm font-bold uppercase tracking-[0.2em]">
                             <ShieldCheck size={14} />
