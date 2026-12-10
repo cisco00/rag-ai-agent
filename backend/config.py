@@ -278,7 +278,7 @@ class AgentConfig:
     # Model settings
     model_name: str = field(default_factory=lambda: os.getenv("LLM_MODEL_NAME", "gpt-4o"))
     model_provider: str = field(default_factory=lambda: os.getenv("LLM_PROVIDER", "openai"))
-    # Supported: openai | azure_openai | anthropic | google | huggingface
+    # Supported: openai | azure_openai | anthropic | google | huggingface | deepseek | qwen | mistral
     fallback_model_name: str = field(default_factory=lambda: os.getenv("LLM_FALLBACK_MODEL", ""))
     fallback_model_provider: str = field(default_factory=lambda: os.getenv("LLM_FALLBACK_PROVIDER", ""))
     max_tokens: int = 1024
@@ -572,6 +572,13 @@ Score the recommendation using this rubric:
         elif self.model_provider == "google":
             if not skip and not (universal_key or self.google_api_key):
                 raise MissingConfigurationError("LLM_API_KEY or GOOGLE_API_KEY")
+
+        elif self.model_provider in ("deepseek", "qwen", "mistral"):
+            from llm_client import compatible_provider_key
+            if not skip and not (universal_key or compatible_provider_key(self.model_provider)):
+                raise MissingConfigurationError(
+                    f"LLM_API_KEY or the {self.model_provider} provider key"
+                )
 
         # Fallback keys are checked at runtime to allow graceful degradation
 

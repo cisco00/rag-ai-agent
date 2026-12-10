@@ -463,6 +463,10 @@ if os.getenv("ENVIRONMENT", "development").lower() == "desktop":
             or os.getenv("GOOGLE_API_KEY")
             or os.getenv("GEMINI_API_KEY")
             or os.getenv("HF_TOKEN")
+            or os.getenv("DEEPSEEK_API_KEY")
+            or os.getenv("DASHSCOPE_API_KEY")
+            or os.getenv("QWEN_API_KEY")
+            or os.getenv("MISTRAL_API_KEY")
         )
         return {
             "llm_configured": has_key,

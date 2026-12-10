@@ -34,6 +34,13 @@ MODEL_PRICING: Dict[str, Dict[str, float]] = {
     "gemini-1.5-pro":           {"prompt": 0.00125,"completion": 0.005},
     "gemini-1.5-flash":         {"prompt": 0.000075,"completion": 0.0003},
     "gemini-1.0-pro":           {"prompt": 0.0005, "completion": 0.0015},
+    # DeepSeek / Qwen / Mistral (approximate list prices — verify with provider)
+    "deepseek-chat":            {"prompt": 0.00027,"completion": 0.0011},
+    "qwen-turbo":               {"prompt": 0.00005,"completion": 0.0002},
+    "qwen-plus":                {"prompt": 0.0004, "completion": 0.0012},
+    "qwen-max":                 {"prompt": 0.0016, "completion": 0.0064},
+    "mistral-small-latest":     {"prompt": 0.0002, "completion": 0.0006},
+    "mistral-large-latest":     {"prompt": 0.002,  "completion": 0.006},
 }
 
 # Generic fallback when model not found in table

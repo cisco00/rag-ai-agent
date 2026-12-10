@@ -80,6 +80,9 @@ async def check_connectivity(org=Depends(get_current_org)):
         "azure_openai": "https://login.microsoftonline.com",
         "google":       "https://generativelanguage.googleapis.com",
         "huggingface":  "https://huggingface.co",
+        "deepseek":     "https://api.deepseek.com",
+        "qwen":         "https://dashscope-intl.aliyuncs.com",
+        "mistral":      "https://api.mistral.ai",
     }
     llm_host = llm_hosts.get(provider, "https://api.openai.com")
 

@@ -7,6 +7,7 @@ Supports:
   - Anthropic Claude(provider="anthropic")
   - Google Gemini   (provider="google")
   - HuggingFace     (provider="huggingface")
+  - DeepSeek / Qwen / Mistral (provider="deepseek"|"qwen"|"mistral", OpenAI-compatible)
 
 All providers expose the same LLMClient interface so the rest of the
 application is completely provider-agnostic.
@@ -175,9 +176,11 @@ class LLMClient(ABC):
 class OpenAIClientWrapper(LLMClient):
     """Supports any OpenAI-compatible endpoint (OpenAI, local vLLM, etc.)."""
 
-    def __init__(self, api_key: str, base_url: Optional[str] = None):
+    def __init__(self, api_key: str, base_url: Optional[str] = None,
+                 provider_name: str = "openai"):
         if not HAS_OPENAI:
             raise ImportError("openai package not installed. Run: pip install openai")
+        self.provider_name = provider_name
         self.client = OpenAI(api_key=api_key, base_url=base_url)
 
     def chat_completion(
@@ -192,11 +195,11 @@ class OpenAIClientWrapper(LLMClient):
         generation = None
         if langfuse:
             generation = langfuse.start_observation(
-                name=f"openai-completion-{model}",
+                name=f"{self.provider_name}-completion-{model}",
                 as_type="generation",
                 model=model,
                 input=messages,
-                metadata={"provider": "openai"},
+                metadata={"provider": self.provider_name},
                 tags=observability_tags,
             )
 
@@ -224,7 +227,7 @@ class OpenAIClientWrapper(LLMClient):
         # Native usage tracking
         if response.usage:
             _track(
-                _extract_org_id(observability_tags), model, "openai",
+                _extract_org_id(observability_tags), model, self.provider_name,
                 response.usage.prompt_tokens, response.usage.completion_tokens,
             )
 
@@ -781,6 +784,40 @@ class HuggingFaceClientWrapper(LLMClient):
 # Factory — get_llm_client()
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# OpenAI-compatible providers (served through OpenAIClientWrapper + base_url)
+# ---------------------------------------------------------------------------
+# name -> (default base URL, provider-specific key env vars, base-URL env var)
+# The base URL can be overridden per deployment, e.g. QWEN_BASE_URL for the
+# mainland-China DashScope region (https://dashscope.aliyuncs.com/compatible-mode/v1).
+OPENAI_COMPATIBLE_PROVIDERS: Dict[str, Dict[str, Any]] = {
+    "deepseek": {
+        "base_url": "https://api.deepseek.com",
+        "key_envs": ("DEEPSEEK_API_KEY",),
+        "base_url_env": "DEEPSEEK_BASE_URL",
+    },
+    "qwen": {
+        "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        "key_envs": ("DASHSCOPE_API_KEY", "QWEN_API_KEY"),
+        "base_url_env": "QWEN_BASE_URL",
+    },
+    "mistral": {
+        "base_url": "https://api.mistral.ai/v1",
+        "key_envs": ("MISTRAL_API_KEY",),
+        "base_url_env": "MISTRAL_BASE_URL",
+    },
+}
+
+
+def compatible_provider_key(provider: str) -> str:
+    """Return the provider-specific API key from the environment ('' if unset)."""
+    spec = OPENAI_COMPATIBLE_PROVIDERS[provider]
+    for env in spec["key_envs"]:
+        if os.getenv(env):
+            return os.getenv(env, "")
+    return ""
+
+
 def get_llm_client(provider: str, config) -> LLMClient:
     """
     Build and return an LLMClient for the given provider.
@@ -792,6 +829,9 @@ def get_llm_client(provider: str, config) -> LLMClient:
     anthropic     — Anthropic Claude (LLM_API_KEY or ANTHROPIC_API_KEY)
     google        — Google Gemini (GOOGLE_API_KEY or LLM_API_KEY)
     huggingface   — HuggingFace Inference API (HF_TOKEN)
+    deepseek      — DeepSeek (LLM_API_KEY or DEEPSEEK_API_KEY)
+    qwen          — Alibaba Qwen via DashScope (LLM_API_KEY, DASHSCOPE_API_KEY or QWEN_API_KEY)
+    mistral       — Mistral AI (LLM_API_KEY or MISTRAL_API_KEY)
     """
     api_key = getattr(config, "llm_api_key", None) or os.getenv("LLM_API_KEY", "")
 
@@ -826,8 +866,17 @@ def get_llm_client(provider: str, config) -> LLMClient:
     elif provider == "huggingface":
         return HuggingFaceClientWrapper(token=config.hf_token)
 
+    elif provider in OPENAI_COMPATIBLE_PROVIDERS:
+        spec = OPENAI_COMPATIBLE_PROVIDERS[provider]
+        key = api_key or compatible_provider_key(provider)
+        if not key:
+            envs = " or ".join(("LLM_API_KEY",) + tuple(spec["key_envs"]))
+            raise ValueError(f"{envs} is required for provider={provider}")
+        base_url = os.getenv(spec["base_url_env"]) or spec["base_url"]
+        return OpenAIClientWrapper(api_key=key, base_url=base_url, provider_name=provider)
+
     else:
         raise ValueError(
             f"Unknown provider: '{provider}'. "
-            f"Supported: openai, azure_openai, anthropic, google, huggingface"
+            f"Supported: openai, azure_openai, anthropic, google, huggingface, deepseek, qwen, mistral"
         )
