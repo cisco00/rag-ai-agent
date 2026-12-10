@@ -85,8 +85,8 @@ async def trigger_investigation(
         )
         return {
             "investigation_id": inv_id,
-            "status": "running",
-            "message": f"Investigation started. Poll /investigations/{inv_id}/status for progress.",
+            "status": "queued",
+            "message": f"Investigation queued. Poll /investigations/{inv_id}/status for progress.",
         }
     else:
         # Synchronous — blocks until complete (useful for testing or simple clients)
@@ -504,6 +504,6 @@ async def retry_investigation(
 
     return {
         "investigation_id": investigation_id,
-        "status": "running",
+        "status": "queued",
         "message": "Investigation restarted.",
     }

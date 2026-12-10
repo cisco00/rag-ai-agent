@@ -43,7 +43,9 @@ from sqlalchemy.orm import Session
 @pytest.fixture(scope="session")
 def sa_engine():
     """One shared in-memory SQLite engine for the whole test session."""
-    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    from sqlalchemy.pool import StaticPool  # one shared connection so worker threads see the same DB
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False},
+                           poolclass=StaticPool)
     return engine
 
 

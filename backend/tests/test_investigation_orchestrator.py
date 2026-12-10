@@ -319,3 +319,64 @@ class TestRunInBackground:
         assert len(inv_id) == 36  # uuid4 string length
         # Validate it's a valid UUID
         uuid.UUID(inv_id)
+
+
+# ---------------------------------------------------------------------------
+# Job pool: queued rows, bounded workers, restart recovery
+# ---------------------------------------------------------------------------
+
+def _status_of(inv_id):
+    from models import get_db
+    from sqlalchemy import text
+    with get_db() as db:
+        return db.execute(text("SELECT status, error_message FROM investigations WHERE id=:i"),
+                          {"i": inv_id}).fetchone()
+
+
+class TestJobPool:
+    def test_row_is_queued_before_worker_runs(self):
+        import threading
+        gate, seen = threading.Event(), {}
+
+        def fake_run(self, question, investigation_id=None, row_exists=False):
+            seen["status"] = _status_of(investigation_id)[0]
+            seen["row_exists"] = row_exists
+            gate.set()
+
+        with patch.object(InvestigationOrchestrator, "run", fake_run):
+            inv_id = InvestigationOrchestrator.run_in_background(1, None, "sqlite://", "q?")
+            assert gate.wait(5)
+        assert seen["status"] == "queued"
+        assert seen["row_exists"] is True
+
+    def test_retry_reuses_existing_row(self):
+        import threading
+        from models import get_db
+        from investigation_orchestrator import _create_investigation_row
+        with get_db() as db:
+            _create_investigation_row(db, "retry-1", 1, None, "q?")
+        gate = threading.Event()
+        with patch.object(InvestigationOrchestrator, "run",
+                          lambda self, *a, **k: gate.set()):
+            out = InvestigationOrchestrator.run_in_background(
+                1, None, "sqlite://", "q?", investigation_id="retry-1")
+            assert gate.wait(5)
+        assert out == "retry-1"
+        assert _status_of("retry-1")[0] == "queued"
+
+    def test_pool_is_bounded(self):
+        from investigation_orchestrator import _get_pool, INVESTIGATION_WORKERS
+        assert _get_pool()._max_workers == INVESTIGATION_WORKERS
+
+    def test_recover_interrupted_marks_orphans_failed(self):
+        from models import get_db
+        from investigation_orchestrator import _create_investigation_row, _update_investigation
+        with get_db() as db:
+            for iid, st in (("orph-q", "queued"), ("orph-r", "running"), ("done-1", "completed")):
+                _create_investigation_row(db, iid, 1, None, "q?")
+                _update_investigation(db, iid, status=st)
+        n = InvestigationOrchestrator.recover_interrupted()
+        assert n >= 2
+        assert _status_of("orph-q")[0] == "failed"
+        assert "restart" in _status_of("orph-r")[1].lower()
+        assert _status_of("done-1")[0] == "completed"

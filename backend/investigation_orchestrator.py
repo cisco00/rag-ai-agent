@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import uuid
 from datetime import datetime, timezone
@@ -51,6 +52,7 @@ TOKEN_BUDGET = 60_000
 INVESTIGATION_TIMEOUT_S = 300  # 5 minutes
 #: Maximum tokens per single LLM call (planning, eval, synthesis)
 LLM_CALL_MAX_TOKENS = 2_500
+INVESTIGATION_WORKERS = 2   # max investigations running at once; extras stay 'queued'
 
 # ---------------------------------------------------------------------------
 # Schema — self-bootstrapping SQLite tables
@@ -247,6 +249,30 @@ def _llm_call(
 # Main orchestrator
 # ---------------------------------------------------------------------------
 
+_pool: Optional[ThreadPoolExecutor] = None
+_pool_lock = threading.Lock()
+
+
+def _get_pool() -> ThreadPoolExecutor:
+    """Lazily create the bounded worker pool shared by all investigations."""
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = ThreadPoolExecutor(
+                max_workers=INVESTIGATION_WORKERS,
+                thread_name_prefix="investigation",
+            )
+        return _pool
+
+
+def shutdown_investigation_pool() -> None:
+    """Stop accepting work and drop queued (not yet started) investigations."""
+    global _pool
+    with _pool_lock:
+        pool, _pool = _pool, None
+    if pool is not None:
+        pool.shutdown(wait=False, cancel_futures=True)
+
 class InvestigationOrchestrator:
     """
     Runs a multi-step autonomous business investigation.
@@ -283,7 +309,8 @@ class InvestigationOrchestrator:
     # Public entry point
     # ------------------------------------------------------------------
 
-    def run(self, question: str, investigation_id: Optional[str] = None) -> Dict:
+    def run(self, question: str, investigation_id: Optional[str] = None,
+            row_exists: bool = False) -> Dict:
         """
         Execute a full investigation synchronously.
 
@@ -293,7 +320,8 @@ class InvestigationOrchestrator:
 
         from models import get_db
         with get_db() as db:
-            _create_investigation_row(db, inv_id, self.org_id, self.user_id, question)
+            if not row_exists:
+                _create_investigation_row(db, inv_id, self.org_id, self.user_id, question)
             _update_investigation(db, inv_id, status="running", started_at=_now())
 
         self._emit({"type": "started", "investigation_id": inv_id, "question": question})
@@ -329,7 +357,17 @@ class InvestigationOrchestrator:
         Start the investigation in a daemon thread and return the investigation_id
         immediately so the caller can poll status.
         """
+        is_retry = investigation_id is not None   # caller already owns the row
         inv_id = investigation_id or str(uuid.uuid4())
+
+        # Persist the row as 'queued' right away so the UI shows it even if
+        # every worker is busy.
+        _ensure_schema()
+        from models import get_db
+        with get_db() as db:
+            if not is_retry:
+                _create_investigation_row(db, inv_id, org_id, user_id, question)
+            _update_investigation(db, inv_id, status="queued")
 
         def _run():
             orc = InvestigationOrchestrator(
@@ -340,13 +378,32 @@ class InvestigationOrchestrator:
                 on_progress=on_progress,
             )
             try:
-                orc.run(question, investigation_id=inv_id)
+                orc.run(question, investigation_id=inv_id, row_exists=True)
             except Exception:
-                pass  # already persisted
+                pass  # already persisted as failed
 
-        t = threading.Thread(target=_run, daemon=True)
-        t.start()
+        _get_pool().submit(_run)
         return inv_id
+
+    @staticmethod
+    def recover_interrupted() -> int:
+        """
+        Called at startup: any investigation still 'queued'/'running' belongs to
+        a previous process that died, so it can never finish. Mark them failed
+        (the existing /retry endpoint can re-run them). Returns the count.
+        """
+        _ensure_schema()
+        from models import get_db
+        from sqlalchemy import text as sa_text
+        with get_db() as db:
+            res = db.execute(sa_text(
+                "UPDATE investigations SET status = 'failed', "
+                "error_message = :msg, completed_at = :now "
+                "WHERE status IN ('queued', 'running')"
+            ), {"msg": "Interrupted by a server restart — use Retry to run it again.",
+                "now": _now()})
+            db.commit()
+            return res.rowcount or 0
 
     # ------------------------------------------------------------------
     # Budget helpers

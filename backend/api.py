@@ -182,6 +182,15 @@ async def lifespan(app: FastAPI):
     # ── Main Loop ────────────────────────────────────────────────────────────
     # Start the job queue worker
     await start_job_queue()
+
+    # Investigations left queued/running by a previous process can never finish.
+    try:
+        from investigation_orchestrator import InvestigationOrchestrator
+        n = InvestigationOrchestrator.recover_interrupted()
+        if n:
+            logger.warning(f"Marked {n} interrupted investigation(s) as failed (retry available)")
+    except Exception as e:
+        logger.error(f"Investigation recovery failed: {e}")
     
     # Initialize the InsightScheduler (Fix #9)
     def make_insight_engine(org_id: int, threshold_pct: float = 10.0):
@@ -225,6 +234,11 @@ async def lifespan(app: FastAPI):
     if insight_scheduler:
         await insight_scheduler.stop()
     await stop_job_queue()
+    try:
+        from investigation_orchestrator import shutdown_investigation_pool
+        shutdown_investigation_pool()
+    except Exception:
+        pass
     shutdown_scheduler()
     logger.info("Application shutdown complete.")
 
