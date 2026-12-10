@@ -76,10 +76,9 @@ export default defineConfig({
           if (id.includes('node_modules/compromise') || id.includes('node_modules/natural')) return 'vendor-nlp'
           // Date/time utilities
           if (id.includes('node_modules/date-fns') || id.includes('node_modules/dayjs') || id.includes('node_modules/luxon')) return 'vendor-date'
-          // React core — tiny, always needed
-          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) return 'vendor-react'
-          // Remaining node_modules into a stable vendor chunk
-          if (id.includes('node_modules')) return 'vendor'
+          // Everything else (React, UI kits, icons) stays under Rollup's own
+          // chunking: a catch-all vendor chunk caused a React load-order cycle
+          // (blank page: "reading 'forwardRef'").
         },
       },
     },
