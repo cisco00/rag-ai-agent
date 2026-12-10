@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { api } from '../../lib/api';
 import { Bell, X, Check, CheckCheck, AlertTriangle, BarChart2, Mail, Info, Zap } from 'lucide-react';
 
 interface Notification {
@@ -15,8 +16,6 @@ interface Props {
   apiKey: string;
   onNavigate?: (view: string) => void;
 }
-
-const API_BASE = (window as any).__VELA_API_URL__ || (import.meta as any).env.VITE_API_URL || 'http://localhost:8000';
 
 const POLL_INTERVAL_MS = 30_000; // 30 s
 
@@ -49,13 +48,10 @@ export default function NotificationCenter({ apiKey, onNavigate }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const headers = { 'X-API-Key': apiKey };
-
   const fetchNotifications = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/notifications?limit=50`, { headers });
-      if (!res.ok) return;
-      const data = await res.json();
+      // api helper sends both X-API-Key and the Bearer token (the endpoint needs both)
+      const data = await api.get<{ notifications?: Notification[]; unread_count?: number }>('/notifications?limit=50');
       setNotifications(data.notifications ?? []);
       setUnread(data.unread_count ?? 0);
     } catch {
@@ -88,14 +84,14 @@ export default function NotificationCenter({ apiKey, onNavigate }: Props) {
     );
     setUnread(prev => Math.max(0, prev - 1));
     try {
-      await fetch(`${API_BASE}/notifications/${id}/read`, { method: 'POST', headers });
+      await api.post(`/notifications/${id}/read`);
     } catch {}
   }
 
   async function markAllRead() {
     setLoading(true);
     try {
-      await fetch(`${API_BASE}/notifications/read-all`, { method: 'POST', headers });
+      await api.post('/notifications/read-all');
       setNotifications(prev => prev.map(n => ({ ...n, read: 1 })));
       setUnread(0);
     } catch {}
@@ -106,7 +102,7 @@ export default function NotificationCenter({ apiKey, onNavigate }: Props) {
     e.stopPropagation();
     setNotifications(prev => prev.filter(n => n.id !== id));
     try {
-      await fetch(`${API_BASE}/notifications/${id}`, { method: 'DELETE', headers });
+      await api.delete(`/notifications/${id}`);
     } catch {}
     // recount unread
     setUnread(prev => {

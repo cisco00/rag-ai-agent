@@ -133,12 +133,23 @@ function InvestigationDetail({
   inv: Investigation;
   onBack: () => void;
   onDelete: (id: string) => void;
-  onRetry: (id: string) => void;
+  onRetry: (id: string) => Promise<boolean>;
 }) {
   const [full, setFull] = useState<Investigation>(inv);
   const [loading, setLoading] = useState(inv.status === 'running' || inv.status === 'queued');
   const [liveStep, setLiveStep] = useState<string>('');
   const esRef = useRef<EventSource | null>(null);
+  const [runKey, setRunKey] = useState(0);   // bumped on Retry to reopen the live stream
+
+  const handleRetryClick = async () => {
+    const ok = await onRetry(full.id);
+    if (!ok) return;
+    // Same id is re-run: reset local state and reconnect the stream.
+    setFull(prev => ({ ...prev, status: 'queued', step_count: 0, steps: [], headline: undefined } as Investigation));
+    setLoading(true);
+    setLiveStep('');
+    setRunKey(k => k + 1);
+  };
 
   // Fetch the complete investigation (used once on mount and after terminal events)
   const fetchFull = async () => {
@@ -152,7 +163,7 @@ function InvestigationDetail({
     // Always fetch the latest full state on mount
     fetchFull();
 
-    const isActive = inv.status === 'running' || inv.status === 'queued';
+    const isActive = runKey > 0 || inv.status === 'running' || inv.status === 'queued';
     if (!isActive) return;
 
     let cancelled = false;
@@ -256,7 +267,7 @@ function InvestigationDetail({
       es?.close();
       esRef.current = null;
     };
-  }, [inv.id]);
+  }, [inv.id, runKey]);
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -284,7 +295,7 @@ function InvestigationDetail({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {(full.status === 'failed') && (
-            <button onClick={() => onRetry(full.id)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 rounded-lg transition-colors">
+            <button onClick={handleRetryClick} className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 rounded-lg transition-colors">
               <RotateCcw size={12} /> Retry
             </button>
           )}
@@ -448,13 +459,14 @@ export function InvestigationsCenter() {
     } catch { /* ignore */ }
   };
 
-  const handleRetry = async (id: string) => {
+  const handleRetry = async (id: string): Promise<boolean> => {
     try {
       await api.post(`/investigations/${id}/retry`, {});
-      await fetchList();
-      const fresh = list.find(i => i.id === id);
-      if (fresh) setSelected({ ...fresh, status: 'queued' });
-    } catch { /* ignore */ }
+      fetchList();
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   if (selected) {

@@ -31,6 +31,12 @@ from cloud_storage import (
 )
 from export_manager import ExportManager
 
+
+def _org_id(org) -> int:
+    """Org is an object in web mode and a dict in desktop mode."""
+    return org["id"] if isinstance(org, dict) else org.id
+
+
 router = APIRouter(prefix="/cloud-storage", tags=["Cloud Storage"])
 
 _export_manager = ExportManager()
@@ -78,7 +84,7 @@ async def get_config(
     _admin: dict = Depends(require_org_admin()),
 ):
     """Return current cloud storage config (secret masked). Admin only."""
-    cfg = get_storage_config(org["id"])
+    cfg = get_storage_config(_org_id(org))
     if not cfg:
         return {"configured": False}
     return {"configured": True, "config": _mask(cfg)}
@@ -91,7 +97,7 @@ async def save_config(
     _admin: dict = Depends(require_org_admin()),
 ):
     """Create or update cloud storage config for this org. Admin only."""
-    cfg = upsert_storage_config(org["id"], body.model_dump())
+    cfg = upsert_storage_config(_org_id(org), body.model_dump())
     return {"ok": True, "config": _mask(cfg)}
 
 
@@ -101,7 +107,7 @@ async def remove_config(
     _admin: dict = Depends(require_org_admin()),
 ):
     """Remove cloud storage config. Admin only."""
-    deleted = delete_storage_config(org["id"])
+    deleted = delete_storage_config(_org_id(org))
     if not deleted:
         raise HTTPException(status_code=404, detail="No cloud storage config found.")
     return {"ok": True}
@@ -118,7 +124,7 @@ async def test_config(
     If a body is provided it overrides the saved config (useful before saving).
     """
     cfg_override = body.model_dump() if body else None
-    result = test_connection(org["id"], cfg_override)
+    result = test_connection(_org_id(org), cfg_override)
     if not result["ok"]:
         raise HTTPException(status_code=400, detail=result["message"])
     return result
@@ -196,7 +202,7 @@ async def export_to_cloud(
     # ── Upload to cloud ───────────────────────────────────────────────────────
     try:
         result = upload_to_cloud(
-            org_id=org["id"],
+            org_id=_org_id(org),
             file_data=file_bytes,
             filename=filename,
             content_type=content_type,
@@ -224,4 +230,4 @@ async def get_export_log(
     _admin: dict = Depends(require_org_admin()),
 ):
     """Return recent cloud export history for this org. Admin only."""
-    return {"exports": list_export_log(org["id"], limit=limit)}
+    return {"exports": list_export_log(_org_id(org), limit=limit)}

@@ -89,7 +89,7 @@ export function Reports({ }: ReportsProps) {
             <div>
               <p className="text-sm text-gray-600 mb-1">Avg. Views</p>
               <p className="text-3xl font-bold text-gray-900">
-                {Math.round(reports.reduce((sum, r) => sum + r.views, 0) / reports.length)}
+                {reports.length ? Math.round(reports.reduce((sum, r) => sum + r.views, 0) / reports.length) : 0}
               </p>
             </div>
             <BarChart3 className="size-10 text-purple-100" />
