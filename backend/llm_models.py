@@ -46,6 +46,19 @@ def is_model_not_found(exc: BaseException) -> bool:
         "unknown model", "model_not_found", "decommissioned", "has been deprecated"))
 
 
+def is_rate_limited(exc: BaseException) -> bool:
+    """True for 429 / quota-exhausted style errors (also when wrapped by ModelAPIError)."""
+    code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    resp = getattr(exc, "response", None)
+    if code is None and resp is not None:
+        code = getattr(resp, "status_code", None)
+    if code == 429:
+        return True
+    msg = f"{type(exc).__name__} {exc}".lower()
+    return any(t in msg for t in ("429", "resource_exhausted", "resourceexhausted", "quota",
+                                  "rate limit", "rate_limit", "too many requests"))
+
+
 def _version_key(model_id: str) -> Tuple:
     nums = [float(n) if "." in n else int(n) for n in re.findall(r"\d+(?:\.\d+)?", model_id)]
     return tuple(nums)
@@ -108,47 +121,145 @@ def list_available_models(client: LLMClient, cache_key: str = "") -> List[str]:
 _remaps: Dict[Tuple[str, str], Tuple[float, str]] = {}
 
 
+# (provider, model) -> monotonic time until which it is skipped after a 429
+_cooldowns: Dict[Tuple[str, str], float] = {}
+_COOLDOWN_S = 60
+
+DEFAULT_FALLBACK_MODELS: Dict[str, List[str]] = {
+    "google": ["gemini-3.5-flash-lite", "gemini-3.6-flash"],
+}
+
+
 def clear_caches() -> None:
     with _cache_lock:
         _listing_cache.clear()
         _remaps.clear()
+        _cooldowns.clear()
+
+
+def _cooling(provider: str, model: str) -> bool:
+    with _cache_lock:
+        until = _cooldowns.get((provider, model), 0.0)
+    return time.monotonic() < until
+
+
+def _start_cooldown(provider: str, model: str) -> None:
+    with _cache_lock:
+        _cooldowns[(provider, model)] = time.monotonic() + _COOLDOWN_S
+
+
+def fallback_models_for(provider: str) -> List[str]:
+    """Backup models on the *same* provider: LLM_FALLBACK_MODELS (comma list) or built-in defaults."""
+    import os
+    raw = os.getenv("LLM_FALLBACK_MODELS")
+    if raw is not None:
+        return [m.strip() for m in raw.split(",") if m.strip()]
+    return list(DEFAULT_FALLBACK_MODELS.get(provider, []))
+
+
+def _cross_provider_fallback() -> Optional[Tuple[str, str, Optional[str]]]:
+    """(provider, model, api_key) from LLM_FALLBACK_PROVIDER / _MODEL / _API_KEY, if configured."""
+    import os
+    prov = (os.getenv("LLM_FALLBACK_PROVIDER") or "").strip()
+    model = (os.getenv("LLM_FALLBACK_MODEL") or "").strip()
+    if not prov or not model:
+        return None
+    return prov, model, os.getenv("LLM_FALLBACK_API_KEY") or None
 
 
 class AdaptiveLLMClient(LLMClient):
-    """Wraps a real client; swaps in a current model when the requested one is gone."""
+    """
+    Wraps a real client and adapts to what the provider currently offers:
+      * a retired/renamed model is replaced with the closest current one
+      * a rate-limited / out-of-quota model falls back to backup models
+        (same provider: LLM_FALLBACK_MODELS; other provider:
+        LLM_FALLBACK_PROVIDER + LLM_FALLBACK_MODEL [+ LLM_FALLBACK_API_KEY])
+    """
 
-    def __init__(self, inner: LLMClient, provider: str):
+    def __init__(self, inner: LLMClient, provider: str, config: Any = None):
         self.inner = inner
         self.provider = provider
+        self.config = config
 
     def list_models(self) -> List[str]:
         return self.inner.list_models()
 
-    def chat_completion(self, model: str, *args: Any, **kwargs: Any):
+    def _call_with_remap(self, client: LLMClient, provider: str, model: str,
+                         *args: Any, **kwargs: Any):
         requested = model
         with _cache_lock:
-            hit = _remaps.get((self.provider, model))
+            hit = _remaps.get((provider, model))
         if hit and time.monotonic() - hit[0] < _LISTING_TTL_S:
             model = hit[1]
         try:
-            return self.inner.chat_completion(model, *args, **kwargs)
+            return client.chat_completion(model, *args, **kwargs)
         except Exception as exc:
             if not is_model_not_found(exc):
                 raise
             replacement = pick_replacement(
-                model, list_available_models(self, self.provider))
+                model, list_available_models(client, provider))
             if not replacement:
                 raise RuntimeError(
-                    f"Model '{model}' is not available for provider '{self.provider}' and no "
+                    f"Model '{model}' is not available for provider '{provider}' and no "
                     f"replacement could be found. Set LLM_MODEL_NAME to a model your key can use."
                 ) from exc
             logger.warning(
                 "Model '%s' unavailable on %s — using '%s' instead. "
                 "Set LLM_MODEL_NAME=%s to make this permanent.",
-                model, self.provider, replacement, replacement)
+                model, provider, replacement, replacement)
             with _cache_lock:
-                _remaps[(self.provider, requested)] = (time.monotonic(), replacement)
-            return self.inner.chat_completion(replacement, *args, **kwargs)
+                _remaps[(provider, requested)] = (time.monotonic(), replacement)
+            return client.chat_completion(replacement, *args, **kwargs)
+
+    def _fallback_attempts(self, primary: str):
+        """Yield (label, provider, model, client) backups, in order."""
+        for m in fallback_models_for(self.provider):
+            if m != primary and not _cooling(self.provider, m):
+                yield (f"{self.provider}/{m}", self.provider, m, self.inner)
+        cross = _cross_provider_fallback()
+        if cross and not _cooling(cross[0], cross[1]):
+            prov, model, key = cross
+            client = None
+            try:
+                import copy
+                cfg = copy.copy(self.config)
+                if key:
+                    cfg.llm_api_key = key
+                client = _build_client(prov, cfg)
+            except Exception as exc:
+                logger.warning("Fallback provider %s unusable: %s", prov, exc)
+            if client is not None:
+                yield (f"{prov}/{model}", prov, model, client)
+
+    def chat_completion(self, model: str, *args: Any, **kwargs: Any):
+        last_exc: Optional[BaseException] = None
+        if not _cooling(self.provider, model):
+            try:
+                return self._call_with_remap(self.inner, self.provider, model, *args, **kwargs)
+            except Exception as exc:
+                if not is_rate_limited(exc):
+                    raise
+                _start_cooldown(self.provider, model)
+                last_exc = exc
+                logger.warning("%s/%s is rate limited — trying backup models", self.provider, model)
+
+        for label, prov, m, client in self._fallback_attempts(model):
+            try:
+                result = self._call_with_remap(client, prov, m, *args, **kwargs)
+                logger.warning("Served by backup model %s (primary %s/%s limited)",
+                               label, self.provider, model)
+                return result
+            except Exception as exc:
+                if not is_rate_limited(exc) and not is_model_not_found(exc):
+                    raise
+                if is_rate_limited(exc):
+                    _start_cooldown(prov, m)
+                last_exc = exc
+                logger.warning("Backup %s also unavailable: %s", label, str(exc)[:200])
+        if last_exc is not None:
+            raise last_exc
+        # primary is cooling down and no backup is usable: try it anyway
+        return self._call_with_remap(self.inner, self.provider, model, *args, **kwargs)
 
 
 def discover_models(provider: str, api_key: Optional[str] = None,

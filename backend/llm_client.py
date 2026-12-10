@@ -961,4 +961,4 @@ def get_llm_client(provider: str, config) -> LLMClient:
     replaced automatically with the closest model the account can use.
     """
     from llm_models import AdaptiveLLMClient
-    return AdaptiveLLMClient(_build_client(provider, config), provider)
+    return AdaptiveLLMClient(_build_client(provider, config), provider, config)

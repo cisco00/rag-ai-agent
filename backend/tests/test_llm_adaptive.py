@@ -217,3 +217,75 @@ def test_llm_models_endpoint_flags_retired_model(monkeypatch):
     out = asyncio.run(_call_endpoint({"role": "owner", "is_superuser": 0}))
     assert out["current_model_available"] is False
     assert out["suggested_model"] and out["suggested_model"] in out["models"]
+
+
+# ── rate-limit fallback ──────────────────────────────────────────────────────
+
+class Limited(Exception):
+    status_code = 429
+
+
+class LimitedClient(LLMClient):
+    def __init__(self, limited):
+        self.limited, self.calls = set(limited), []
+
+    def chat_completion(self, model, *a, **k):
+        self.calls.append(model)
+        if model in self.limited:
+            raise Limited("429 RESOURCE_EXHAUSTED quota exceeded")
+        return f"ok:{model}"
+
+    def list_models(self):
+        return []
+
+
+def test_rate_limit_detection():
+    assert llm_models.is_rate_limited(Limited("x"))
+    assert llm_models.is_rate_limited(Exception("Rate limit exceeded (429): quota"))
+    assert not llm_models.is_rate_limited(Exception("invalid api key"))
+
+
+def test_falls_back_to_backup_model_on_429(monkeypatch):
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "backup-a,backup-b")
+    inner = LimitedClient({"main", "backup-a"})
+    c = AdaptiveLLMClient(inner, "google")
+    assert c.chat_completion("main", []) == "ok:backup-b"
+    assert inner.calls == ["main", "backup-a", "backup-b"]
+
+
+def test_limited_model_skipped_during_cooldown(monkeypatch):
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "backup-a")
+    inner = LimitedClient({"main"})
+    c = AdaptiveLLMClient(inner, "google")
+    c.chat_completion("main", [])
+    inner.calls.clear()
+    assert c.chat_completion("main", []) == "ok:backup-a"
+    assert inner.calls == ["backup-a"]          # main not retried
+
+
+def test_non_rate_limit_error_is_not_swallowed(monkeypatch):
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "backup-a")
+
+    class Boom(LimitedClient):
+        def chat_completion(self, model, *a, **k):
+            raise ValueError("invalid api key")
+    with pytest.raises(ValueError):
+        AdaptiveLLMClient(Boom(set()), "google").chat_completion("main", [])
+
+
+def test_raises_when_everything_limited(monkeypatch):
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "backup-a")
+    inner = LimitedClient({"main", "backup-a"})
+    with pytest.raises(Limited):
+        AdaptiveLLMClient(inner, "google").chat_completion("main", [])
+
+
+def test_cross_provider_fallback(monkeypatch):
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "")
+    monkeypatch.setenv("LLM_FALLBACK_PROVIDER", "groq")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "llama-x")
+    other = LimitedClient(set())
+    monkeypatch.setattr(llm_models, "_build_client", lambda prov, cfg, **kw: other)
+    cfg = types.SimpleNamespace(llm_api_key="k")
+    c = AdaptiveLLMClient(LimitedClient({"main"}), "google", cfg)
+    assert c.chat_completion("main", []) == "ok:llama-x"
