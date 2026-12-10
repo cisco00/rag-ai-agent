@@ -543,11 +543,11 @@ Score the recommendation using this rubric:
             self.google_api_key = self._WEB_GEMINI_KEY
             # Apply the best Gemini model if none was chosen
             if self.model_name.startswith("gpt-") or not self.model_name:
-                self.model_name = "gemini-1.5-pro"
+                self.model_name = "gemini-3.8-flash"
             # Propagate into the environment so get_llm_client picks it up
             os.environ.setdefault("LLM_PROVIDER", "google")
             os.environ.setdefault("GOOGLE_API_KEY", self._WEB_GEMINI_KEY)
-            os.environ.setdefault("LLM_MODEL_NAME", "gemini-1.5-pro")
+            os.environ.setdefault("LLM_MODEL_NAME", "gemini-3.8-flash")
 
         universal_key = self.llm_api_key
 

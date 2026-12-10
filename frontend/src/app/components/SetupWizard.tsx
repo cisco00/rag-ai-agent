@@ -21,12 +21,11 @@ const LLM_PROVIDERS: ProviderInfo[] = [
     keyUrl: 'https://aistudio.google.com/apikey',
     keyLabel: 'Get your key at Google AI Studio',
     models: [
-      { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro', badge: 'Recommended' },
-      { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash', badge: 'Fastest' },
-      { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash', badge: 'Latest' },
-      { value: 'gemini-pro', label: 'Gemini Pro' },
+      { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', badge: 'Recommended' },
+      { value: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+      { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', badge: 'Fastest' },
     ],
-    defaultModel: 'gemini-1.5-pro',
+    defaultModel: 'gemini-3.8-flash',
   },
   {
     value: 'openai',
@@ -146,7 +145,7 @@ interface SetupWizardProps {
 export function SetupWizard({ onComplete }: SetupWizardProps) {
   const [step, setStep] = useState(0);
   const [provider, setProvider] = useState('google');
-  const [modelName, setModelName] = useState('gemini-1.5-pro');
+  const [modelName, setModelName] = useState('gemini-3.8-flash');
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [azureEndpoint, setAzureEndpoint] = useState('');

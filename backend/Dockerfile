@@ -35,7 +35,7 @@ ENV PORT=8000
 # Override any of these in the Railway dashboard to use a different provider.
 ENV ENVIRONMENT=production
 ENV LLM_PROVIDER=google
-ENV LLM_MODEL_NAME=gemini-1.5-pro
+ENV LLM_MODEL_NAME=gemini-3.8-flash
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
