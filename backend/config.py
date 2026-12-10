@@ -573,12 +573,18 @@ Score the recommendation using this rubric:
             if not skip and not (universal_key or self.google_api_key):
                 raise MissingConfigurationError("LLM_API_KEY or GOOGLE_API_KEY")
 
-        elif self.model_provider in ("deepseek", "qwen", "mistral", "groq"):
-            from llm_client import compatible_provider_key
-            if not skip and not (universal_key or compatible_provider_key(self.model_provider)):
+        elif self.model_provider in __import__("llm_client").OPENAI_COMPATIBLE_PROVIDERS:
+            import llm_client as _lc
+            spec = _lc.OPENAI_COMPATIBLE_PROVIDERS[self.model_provider]
+            if (not skip and not spec.get("key_optional")
+                    and not (universal_key or _lc.compatible_provider_key(self.model_provider))):
                 raise MissingConfigurationError(
                     f"LLM_API_KEY or the {self.model_provider} provider key"
                 )
+
+        elif self.model_provider == "openai_compatible":
+            if not os.getenv("LLM_BASE_URL"):
+                raise MissingConfigurationError("LLM_BASE_URL")
 
         # Fallback keys are checked at runtime to allow graceful degradation
 

@@ -168,6 +168,10 @@ class LLMClient(ABC):
     ) -> CompletionResponse:
         pass
 
+    def list_models(self) -> List[str]:
+        """IDs of the chat models this account can use ([] if the provider can't list them)."""
+        return []
+
 
 # ---------------------------------------------------------------------------
 # OpenAI client
@@ -250,6 +254,9 @@ class OpenAIClientWrapper(LLMClient):
                 )
             ))
         return result
+
+    def list_models(self) -> List[str]:
+        return [m.id for m in self.client.models.list()]
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +361,9 @@ class AnthropicClientWrapper(LLMClient):
         if not HAS_ANTHROPIC:
             raise ImportError("anthropic package not installed. Run: pip install anthropic")
         self.client = anthropic.Anthropic(api_key=api_key)
+
+    def list_models(self) -> List[str]:
+        return [m.id for m in self.client.models.list(limit=100)]
 
     def chat_completion(
         self,
@@ -490,6 +500,13 @@ class GoogleGeminiClient(LLMClient):
             raise ImportError("google-generativeai not installed")
         genai.configure(api_key=api_key)
         self.model = None
+
+    def list_models(self) -> List[str]:
+        out = []
+        for m in genai.list_models():
+            if "generateContent" in (getattr(m, "supported_generation_methods", None) or []):
+                out.append(m.name.split("/", 1)[-1])
+        return out
         self.chat = None
 
     def _convert_messages(self, messages: List[Dict]) -> List[Dict]:
@@ -811,7 +828,47 @@ OPENAI_COMPATIBLE_PROVIDERS: Dict[str, Dict[str, Any]] = {
         "key_envs": ("GROQ_API_KEY",),
         "base_url_env": "GROQ_BASE_URL",
     },
+    "xai": {
+        "base_url": "https://api.x.ai/v1",
+        "key_envs": ("XAI_API_KEY",),
+        "base_url_env": "XAI_BASE_URL",
+    },
+    "openrouter": {   # one key -> hundreds of models from many vendors
+        "base_url": "https://openrouter.ai/api/v1",
+        "key_envs": ("OPENROUTER_API_KEY",),
+        "base_url_env": "OPENROUTER_BASE_URL",
+    },
+    "together": {
+        "base_url": "https://api.together.xyz/v1",
+        "key_envs": ("TOGETHER_API_KEY",),
+        "base_url_env": "TOGETHER_BASE_URL",
+    },
+    "fireworks": {
+        "base_url": "https://api.fireworks.ai/inference/v1",
+        "key_envs": ("FIREWORKS_API_KEY",),
+        "base_url_env": "FIREWORKS_BASE_URL",
+    },
+    "cerebras": {
+        "base_url": "https://api.cerebras.ai/v1",
+        "key_envs": ("CEREBRAS_API_KEY",),
+        "base_url_env": "CEREBRAS_BASE_URL",
+    },
+    "ollama": {       # local server, no key needed
+        "base_url": "http://localhost:11434/v1",
+        "key_envs": ("OLLAMA_API_KEY",),
+        "base_url_env": "OLLAMA_BASE_URL",
+        "key_optional": True,
+    },
 }
+
+# Any other OpenAI-compatible service (vLLM, LiteLLM, LM Studio, a new vendor, ...):
+#   LLM_PROVIDER=openai_compatible, LLM_BASE_URL=https://host/v1, LLM_API_KEY=...
+CUSTOM_PROVIDER = "openai_compatible"
+
+
+def is_known_provider(provider: str) -> bool:
+    return (provider in OPENAI_COMPATIBLE_PROVIDERS or provider == CUSTOM_PROVIDER
+            or provider in ("openai", "azure_openai", "anthropic", "google", "huggingface"))
 
 
 def compatible_provider_key(provider: str) -> str:
@@ -823,7 +880,7 @@ def compatible_provider_key(provider: str) -> str:
     return ""
 
 
-def get_llm_client(provider: str, config) -> LLMClient:
+def _build_client(provider: str, config, base_url: Optional[str] = None) -> LLMClient:
     """
     Build and return an LLMClient for the given provider.
 
@@ -875,14 +932,33 @@ def get_llm_client(provider: str, config) -> LLMClient:
     elif provider in OPENAI_COMPATIBLE_PROVIDERS:
         spec = OPENAI_COMPATIBLE_PROVIDERS[provider]
         key = api_key or compatible_provider_key(provider)
+        if not key and spec.get("key_optional"):
+            key = "not-needed"          # local servers ignore the key, the SDK requires one
         if not key:
             envs = " or ".join(("LLM_API_KEY",) + tuple(spec["key_envs"]))
             raise ValueError(f"{envs} is required for provider={provider}")
-        base_url = os.getenv(spec["base_url_env"]) or spec["base_url"]
+        base_url = base_url or os.getenv(spec["base_url_env"]) or spec["base_url"]
         return OpenAIClientWrapper(api_key=key, base_url=base_url, provider_name=provider)
+
+    elif provider == CUSTOM_PROVIDER:
+        base_url = base_url or os.getenv("LLM_BASE_URL", "")
+        if not base_url:
+            raise ValueError("LLM_BASE_URL is required for provider=openai_compatible")
+        if not api_key:
+            api_key = "not-needed"
+        return OpenAIClientWrapper(api_key=api_key, base_url=base_url, provider_name=provider)
 
     else:
         raise ValueError(
             f"Unknown provider: '{provider}'. "
-            f"Supported: openai, azure_openai, anthropic, google, huggingface, deepseek, qwen, mistral, groq"
+            f"Supported: openai, azure_openai, anthropic, google, huggingface, "
+            f"{CUSTOM_PROVIDER}, " + ", ".join(OPENAI_COMPATIBLE_PROVIDERS)
         )
+
+def get_llm_client(provider: str, config) -> LLMClient:
+    """
+    Build the client for *provider* and wrap it so a retired / renamed model is
+    replaced automatically with the closest model the account can use.
+    """
+    from llm_models import AdaptiveLLMClient
+    return AdaptiveLLMClient(_build_client(provider, config), provider)

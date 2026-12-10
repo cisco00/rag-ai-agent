@@ -3,6 +3,7 @@ import types
 import pytest
 
 import llm_client
+from llm_models import AdaptiveLLMClient
 from llm_client import (
     get_llm_client, OpenAIClientWrapper, OPENAI_COMPATIBLE_PROVIDERS,
     compatible_provider_key,
@@ -21,6 +22,13 @@ def _clean_env(monkeypatch):
         monkeypatch.delenv(k, raising=False)
 
 
+def build(provider, config):
+    """get_llm_client wraps the real client; tests inspect the inner one."""
+    c = get_llm_client(provider, config)
+    assert isinstance(c, AdaptiveLLMClient)
+    return c.inner
+
+
 def cfg(**kw):
     return types.SimpleNamespace(llm_api_key=kw.get("llm_api_key"))
 
@@ -34,7 +42,7 @@ def cfg(**kw):
 ])
 def test_builds_openai_compatible_client_from_provider_env(monkeypatch, provider, env, host):
     monkeypatch.setenv(env, "test-key")
-    client = get_llm_client(provider, cfg())
+    client = build(provider, cfg())
     assert isinstance(client, OpenAIClientWrapper)
     assert client.provider_name == provider
     assert host in str(client.client.base_url)
@@ -43,33 +51,33 @@ def test_builds_openai_compatible_client_from_provider_env(monkeypatch, provider
 
 @pytest.mark.parametrize("provider", ["deepseek", "qwen", "mistral", "groq"])
 def test_universal_llm_api_key_is_accepted(monkeypatch, provider):
-    client = get_llm_client(provider, cfg(llm_api_key="universal"))
+    client = build(provider, cfg(llm_api_key="universal"))
     assert client.client.api_key == "universal"
 
 
 @pytest.mark.parametrize("provider", ["deepseek", "qwen", "mistral", "groq"])
 def test_missing_key_raises_clear_error(provider):
     with pytest.raises(ValueError, match=provider):
-        get_llm_client(provider, cfg())
+        build(provider, cfg())
 
 
 def test_base_url_override(monkeypatch):
     monkeypatch.setenv("QWEN_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
     monkeypatch.setenv("DASHSCOPE_API_KEY", "k")
-    client = get_llm_client("qwen", cfg())
+    client = build("qwen", cfg())
     assert "//dashscope.aliyuncs.com" in str(client.client.base_url)
 
 
 def test_plain_openai_still_uses_default_endpoint(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-x")
-    client = get_llm_client("openai", cfg())
+    client = build("openai", cfg())
     assert client.provider_name == "openai"
     assert "api.openai.com" in str(client.client.base_url)
 
 
 def test_unknown_provider_lists_new_ones():
     with pytest.raises(ValueError) as e:
-        get_llm_client("nope", cfg())
+        build("nope", cfg())
     for name in ("deepseek", "qwen", "mistral", "groq"):
         assert name in str(e.value)
 
@@ -83,15 +91,16 @@ def test_compatible_provider_key_lookup(monkeypatch):
 
 
 def test_registry_has_https_base_urls():
-    assert set(OPENAI_COMPATIBLE_PROVIDERS) == {"deepseek", "qwen", "mistral", "groq"}
-    for spec in OPENAI_COMPATIBLE_PROVIDERS.values():
-        assert spec["base_url"].startswith("https://")
+    assert {"deepseek", "qwen", "mistral", "groq"} <= set(OPENAI_COMPATIBLE_PROVIDERS)
+    for name, spec in OPENAI_COMPATIBLE_PROVIDERS.items():
+        # only a local server may use plain http
+        assert spec["base_url"].startswith("https://") or name == "ollama"
 
 
 def test_completion_is_attributed_to_the_provider(monkeypatch):
     """A request goes through the SDK and usage is tracked under the real provider."""
     monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
-    client = get_llm_client("deepseek", cfg())
+    client = build("deepseek", cfg())
 
     msg = types.SimpleNamespace(role="assistant", content="hi", tool_calls=None)
     resp = types.SimpleNamespace(

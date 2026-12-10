@@ -58,6 +58,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 # Domain Routers
 from routers import auth, data, analytics, branding, sessions, transformations, alerts, dashboards, insights, org_context, admin, integrations, billing, query_templates, schema_diagram, card_comments, sheets, totp, data_permissions, audit, sso
 from routers import cloud_storage as cloud_storage_router
+from routers import llm as llm_router
 from routers import data_quality
 from routers import notebooks as notebooks_router
 from routers import impact as impact_router
@@ -415,6 +416,8 @@ if os.getenv("ENVIRONMENT", "development").lower() == "desktop":
             updates["LLM_MODEL_NAME"] = body["llm_model_name"]
         if body.get("azure_endpoint"):
             updates["AZURE_OPENAI_ENDPOINT"] = body["azure_endpoint"]
+        if body.get("llm_base_url"):
+            updates["LLM_BASE_URL"] = body["llm_base_url"]
 
         # H-4 fix: strip newlines/carriage-returns from values to prevent
         # env-file injection (e.g. "sk-real\nJWT_SECRET=evil")
@@ -452,6 +455,22 @@ if os.getenv("ENVIRONMENT", "development").lower() == "desktop":
             "status": "ok",
             "message": "Configuration saved and applied. No restart needed.",
         }
+
+    @app.post("/api/desktop/models")
+    async def desktop_list_models(request: Request):
+        """
+        Setup-wizard helper: list the models a key can use *before* saving it.
+        Desktop mode only; the key is used for this one request and not stored.
+        """
+        from fastapi.concurrency import run_in_threadpool
+        from llm_models import discover_models
+        body = await request.json()
+        provider = str(body.get("provider", "")).strip()
+        if not provider:
+            raise HTTPException(status_code=422, detail="provider is required")
+        return await run_in_threadpool(
+            discover_models, provider, body.get("api_key") or None,
+            body.get("base_url") or None, body.get("azure_endpoint") or None)
 
     @app.get("/api/desktop/status")
     async def desktop_status():
@@ -616,6 +635,7 @@ app.include_router(user_profile_router.router,                           tags=["
 app.include_router(investigations_router.router,                         tags=["Investigations"])
 app.include_router(recommendations_router.router,                        tags=["Recommendations"])
 app.include_router(bi_overview_router.router,                            tags=["BI Overview"])
+app.include_router(llm_router.router,                                    tags=["LLM"])
 
 
 @app.get("/")

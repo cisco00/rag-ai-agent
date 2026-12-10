@@ -10,6 +10,9 @@ interface ProviderInfo {
   keyLabel: string;
   models: { value: string; label: string; badge?: string }[];
   defaultModel: string;
+  keyOptional?: boolean;      // local servers (Ollama) need no key
+  baseUrl?: 'required' | 'optional';
+  baseUrlPlaceholder?: string;
 }
 
 const LLM_PROVIDERS: ProviderInfo[] = [
@@ -123,6 +126,81 @@ const LLM_PROVIDERS: ProviderInfo[] = [
     defaultModel: 'llama-3.3-70b-versatile',
   },
   {
+    value: 'openrouter',
+    label: 'OpenRouter',
+    placeholder: 'sk-or-...',
+    description: 'One key, hundreds of models from many vendors.',
+    keyUrl: 'https://openrouter.ai/keys',
+    keyLabel: 'Get your key at OpenRouter',
+    models: [],
+    defaultModel: '',
+  },
+  {
+    value: 'xai',
+    label: 'xAI (Grok)',
+    placeholder: 'xai-...',
+    description: 'Grok models from xAI.',
+    keyUrl: 'https://console.x.ai',
+    keyLabel: 'Get your key at xAI Console',
+    models: [],
+    defaultModel: '',
+  },
+  {
+    value: 'together',
+    label: 'Together AI',
+    placeholder: 'Your Together key',
+    description: 'Hosted open-source models.',
+    keyUrl: 'https://api.together.ai/settings/api-keys',
+    keyLabel: 'Get your key at Together AI',
+    models: [],
+    defaultModel: '',
+  },
+  {
+    value: 'fireworks',
+    label: 'Fireworks AI',
+    placeholder: 'fw_...',
+    description: 'Fast hosted open-source models.',
+    keyUrl: 'https://fireworks.ai/account/api-keys',
+    keyLabel: 'Get your key at Fireworks AI',
+    models: [],
+    defaultModel: '',
+  },
+  {
+    value: 'cerebras',
+    label: 'Cerebras',
+    placeholder: 'csk-...',
+    description: 'Very fast hosted open models.',
+    keyUrl: 'https://cloud.cerebras.ai',
+    keyLabel: 'Get your key at Cerebras Cloud',
+    models: [],
+    defaultModel: '',
+  },
+  {
+    value: 'ollama',
+    label: 'Ollama (local)',
+    placeholder: '(no key needed)',
+    description: 'Run models on your own machine. Nothing leaves your computer.',
+    keyUrl: 'https://ollama.com/download',
+    keyLabel: 'Install Ollama',
+    models: [],
+    defaultModel: '',
+    keyOptional: true,
+    baseUrl: 'optional',
+    baseUrlPlaceholder: 'http://localhost:11434/v1',
+  },
+  {
+    value: 'openai_compatible',
+    label: 'Custom (OpenAI-compatible)',
+    placeholder: 'Your key',
+    description: 'Any service with an OpenAI-compatible API (vLLM, LM Studio, LiteLLM, a new vendor...).',
+    keyUrl: 'https://platform.openai.com/docs/api-reference',
+    keyLabel: 'OpenAI API format reference',
+    models: [],
+    defaultModel: '',
+    baseUrl: 'required',
+    baseUrlPlaceholder: 'https://your-host/v1',
+  },
+  {
     value: 'huggingface',
     label: 'HuggingFace',
     placeholder: 'hf_...',
@@ -149,6 +227,10 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [azureEndpoint, setAzureEndpoint] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [fetchedModels, setFetchedModels] = useState<string[]>([]);
+  const [fetching, setFetching] = useState(false);
+  const [fetchNote, setFetchNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -159,7 +241,43 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
     const info = LLM_PROVIDERS.find(p => p.value === val)!;
     setModelName(info.defaultModel);
     setApiKey('');
+    setBaseUrl('');
+    setFetchedModels([]);
+    setFetchNote('');
     setError('');
+  };
+
+  // Ask the provider which models this key can use (nothing is saved).
+  const handleFetchModels = async () => {
+    setFetching(true);
+    setFetchNote('');
+    try {
+      const BASE = (window as any).__VELA_API_URL__ || 'http://localhost:8000';
+      const res = await fetch(`${BASE}/api/desktop/models`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider, api_key: apiKey || undefined,
+          base_url: baseUrl || undefined,
+          azure_endpoint: provider === 'azure_openai' ? azureEndpoint : undefined,
+          llm_base_url: baseUrl || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        setFetchedModels([]);
+        setFetchNote(data.error);
+      } else if (!data.models?.length) {
+        setFetchNote('This provider does not list models — type the model name instead.');
+      } else {
+        setFetchedModels(data.models);
+        setFetchNote(`${data.models.length} models available to your key.`);
+      }
+    } catch (e: any) {
+      setFetchNote(e.message || 'Could not reach the backend.');
+    } finally {
+      setFetching(false);
+    }
   };
 
   const handleSave = async () => {
@@ -273,21 +391,56 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
                 <p className="mt-1 text-sm text-slate-400">Your key is stored locally and never sent anywhere except directly to {selectedProvider.label}.</p>
               </div>
 
-              {/* Model selector */}
+              {/* Model: pick from the list or type any model name */}
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">Model</label>
-                <select
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-slate-400">Model</label>
+                  <button
+                    type="button"
+                    onClick={handleFetchModels}
+                    disabled={fetching || (!apiKey.trim() && !selectedProvider.keyOptional)}
+                    className="text-xs text-blue-400 hover:text-blue-300 disabled:text-slate-600 flex items-center gap-1 transition-colors"
+                  >
+                    {fetching ? <><Loader2 size={11} className="animate-spin" /> Loading…</> : 'Fetch available models'}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  list="vela-model-options"
                   value={modelName}
                   onChange={e => setModelName(e.target.value)}
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm appearance-none cursor-pointer"
-                >
-                  {selectedProvider.models.map(m => (
-                    <option key={m.value} value={m.value} className="bg-slate-800">
-                      {m.label}{m.badge ? ` — ${m.badge}` : ''}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="e.g. a model name from your provider"
+                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm font-mono"
+                />
+                <datalist id="vela-model-options">
+                  {(fetchedModels.length
+                    ? fetchedModels.map(m => ({ value: m, label: m }))
+                    : selectedProvider.models
+                  ).map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </datalist>
+                {fetchNote && <p className="mt-1.5 text-xs text-slate-400">{fetchNote}</p>}
+                {fetchedModels.length > 0 && modelName.trim() && !fetchedModels.includes(modelName.trim()) && (
+                  <p className="mt-1.5 text-xs text-amber-300">
+                    “{modelName}” is not in your key's model list — it may be retired. Pick one from the list.
+                  </p>
+                )}
               </div>
+
+              {/* Base URL (custom endpoint / Ollama) */}
+              {selectedProvider.baseUrl && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                    Base URL{selectedProvider.baseUrl === 'optional' ? ' (optional)' : ''}
+                  </label>
+                  <input
+                    type="text"
+                    value={baseUrl}
+                    onChange={e => setBaseUrl(e.target.value)}
+                    placeholder={selectedProvider.baseUrlPlaceholder}
+                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm font-mono"
+                  />
+                </div>
+              )}
 
               {/* API Key input */}
               <div>
@@ -346,7 +499,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
                 </button>
                 <button
                   onClick={handleSave}
-                  disabled={!apiKey.trim() || (provider === 'azure_openai' && !azureEndpoint.trim()) || saving}
+                  disabled={(!apiKey.trim() && !selectedProvider.keyOptional) || !modelName.trim() || (provider === 'azure_openai' && !azureEndpoint.trim()) || (selectedProvider.baseUrl === 'required' && !baseUrl.trim()) || saving}
                   className="flex-1 py-3 px-6 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-medium rounded-xl transition-colors flex items-center justify-center gap-2"
                 >
                   {saving ? <><Loader2 size={18} className="animate-spin" /> Saving...</> : <>Save & Continue <ChevronRight size={18} /></>}
