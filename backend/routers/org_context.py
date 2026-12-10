@@ -83,6 +83,7 @@ async def check_connectivity(org=Depends(get_current_org)):
         "deepseek":     "https://api.deepseek.com",
         "qwen":         "https://dashscope-intl.aliyuncs.com",
         "mistral":      "https://api.mistral.ai",
+        "groq":         "https://api.groq.com",
     }
     llm_host = llm_hosts.get(provider, "https://api.openai.com")
 

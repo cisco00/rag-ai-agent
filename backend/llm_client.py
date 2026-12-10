@@ -7,7 +7,7 @@ Supports:
   - Anthropic Claude(provider="anthropic")
   - Google Gemini   (provider="google")
   - HuggingFace     (provider="huggingface")
-  - DeepSeek / Qwen / Mistral (provider="deepseek"|"qwen"|"mistral", OpenAI-compatible)
+  - DeepSeek / Qwen / Mistral / Groq (OpenAI-compatible)
 
 All providers expose the same LLMClient interface so the rest of the
 application is completely provider-agnostic.
@@ -806,6 +806,11 @@ OPENAI_COMPATIBLE_PROVIDERS: Dict[str, Dict[str, Any]] = {
         "key_envs": ("MISTRAL_API_KEY",),
         "base_url_env": "MISTRAL_BASE_URL",
     },
+    "groq": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "key_envs": ("GROQ_API_KEY",),
+        "base_url_env": "GROQ_BASE_URL",
+    },
 }
 
 
@@ -832,6 +837,7 @@ def get_llm_client(provider: str, config) -> LLMClient:
     deepseek      — DeepSeek (LLM_API_KEY or DEEPSEEK_API_KEY)
     qwen          — Alibaba Qwen via DashScope (LLM_API_KEY, DASHSCOPE_API_KEY or QWEN_API_KEY)
     mistral       — Mistral AI (LLM_API_KEY or MISTRAL_API_KEY)
+    groq          — Groq-hosted open models (LLM_API_KEY or GROQ_API_KEY)
     """
     api_key = getattr(config, "llm_api_key", None) or os.getenv("LLM_API_KEY", "")
 
@@ -878,5 +884,5 @@ def get_llm_client(provider: str, config) -> LLMClient:
     else:
         raise ValueError(
             f"Unknown provider: '{provider}'. "
-            f"Supported: openai, azure_openai, anthropic, google, huggingface, deepseek, qwen, mistral"
+            f"Supported: openai, azure_openai, anthropic, google, huggingface, deepseek, qwen, mistral, groq"
         )

@@ -467,6 +467,7 @@ if os.getenv("ENVIRONMENT", "development").lower() == "desktop":
             or os.getenv("DASHSCOPE_API_KEY")
             or os.getenv("QWEN_API_KEY")
             or os.getenv("MISTRAL_API_KEY")
+            or os.getenv("GROQ_API_KEY")
         )
         return {
             "llm_configured": has_key,

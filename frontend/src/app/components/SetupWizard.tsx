@@ -111,6 +111,19 @@ const LLM_PROVIDERS: ProviderInfo[] = [
     defaultModel: 'mistral-large-latest',
   },
   {
+    value: 'groq',
+    label: 'Groq',
+    placeholder: 'gsk_...',
+    description: 'Very fast hosted open models (Llama and others) on Groq hardware.',
+    keyUrl: 'https://console.groq.com/keys',
+    keyLabel: 'Get your key at Groq Console',
+    models: [
+      { value: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B', badge: 'Recommended' },
+      { value: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B', badge: 'Fastest' },
+    ],
+    defaultModel: 'llama-3.3-70b-versatile',
+  },
+  {
     value: 'huggingface',
     label: 'HuggingFace',
     placeholder: 'hf_...',

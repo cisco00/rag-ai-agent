@@ -10,7 +10,8 @@ from llm_client import (
 
 PROVIDER_ENVS = [
     "LLM_API_KEY", "DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY", "QWEN_API_KEY",
-    "MISTRAL_API_KEY", "DEEPSEEK_BASE_URL", "QWEN_BASE_URL", "MISTRAL_BASE_URL",
+    "MISTRAL_API_KEY", "GROQ_API_KEY", "DEEPSEEK_BASE_URL", "QWEN_BASE_URL",
+    "MISTRAL_BASE_URL", "GROQ_BASE_URL",
 ]
 
 
@@ -29,6 +30,7 @@ def cfg(**kw):
     ("qwen", "DASHSCOPE_API_KEY", "dashscope-intl.aliyuncs.com"),
     ("qwen", "QWEN_API_KEY", "dashscope-intl.aliyuncs.com"),
     ("mistral", "MISTRAL_API_KEY", "api.mistral.ai"),
+    ("groq", "GROQ_API_KEY", "api.groq.com"),
 ])
 def test_builds_openai_compatible_client_from_provider_env(monkeypatch, provider, env, host):
     monkeypatch.setenv(env, "test-key")
@@ -39,13 +41,13 @@ def test_builds_openai_compatible_client_from_provider_env(monkeypatch, provider
     assert client.client.api_key == "test-key"
 
 
-@pytest.mark.parametrize("provider", ["deepseek", "qwen", "mistral"])
+@pytest.mark.parametrize("provider", ["deepseek", "qwen", "mistral", "groq"])
 def test_universal_llm_api_key_is_accepted(monkeypatch, provider):
     client = get_llm_client(provider, cfg(llm_api_key="universal"))
     assert client.client.api_key == "universal"
 
 
-@pytest.mark.parametrize("provider", ["deepseek", "qwen", "mistral"])
+@pytest.mark.parametrize("provider", ["deepseek", "qwen", "mistral", "groq"])
 def test_missing_key_raises_clear_error(provider):
     with pytest.raises(ValueError, match=provider):
         get_llm_client(provider, cfg())
@@ -68,7 +70,7 @@ def test_plain_openai_still_uses_default_endpoint(monkeypatch):
 def test_unknown_provider_lists_new_ones():
     with pytest.raises(ValueError) as e:
         get_llm_client("nope", cfg())
-    for name in ("deepseek", "qwen", "mistral"):
+    for name in ("deepseek", "qwen", "mistral", "groq"):
         assert name in str(e.value)
 
 
@@ -81,7 +83,7 @@ def test_compatible_provider_key_lookup(monkeypatch):
 
 
 def test_registry_has_https_base_urls():
-    assert set(OPENAI_COMPATIBLE_PROVIDERS) == {"deepseek", "qwen", "mistral"}
+    assert set(OPENAI_COMPATIBLE_PROVIDERS) == {"deepseek", "qwen", "mistral", "groq"}
     for spec in OPENAI_COMPATIBLE_PROVIDERS.values():
         assert spec["base_url"].startswith("https://")
 
@@ -122,6 +124,7 @@ def _agent_cfg(monkeypatch, provider, **env):
 
 @pytest.mark.parametrize("provider,env", [
     ("deepseek", "DEEPSEEK_API_KEY"), ("qwen", "DASHSCOPE_API_KEY"), ("mistral", "MISTRAL_API_KEY"),
+    ("groq", "GROQ_API_KEY"),
 ])
 def test_config_requires_a_key_for_new_providers(monkeypatch, provider, env):
     import config as c
