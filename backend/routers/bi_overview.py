@@ -49,6 +49,33 @@ def _db_health(org) -> Dict[str, Any]:
         return {"connected": False, "latency_ms": None, "error": str(exc)}
 
 
+def _org_id(org) -> int:
+    """Org is an object in web mode and a dict in desktop mode."""
+    return org["id"] if isinstance(org, dict) else org.id
+
+
+def _kpis(org) -> List[Dict[str, Any]]:
+    """Headline KPIs (value, trend, sparkline) from the org's own data."""
+    conn_str = get_org_connection_string(org)
+    if not conn_str:
+        return []
+    from database import DatabaseManager
+    from insight_engine import InsightEngine
+    from bi_kpis import compute_kpis
+    db = DatabaseManager(connection_string=conn_str)
+    try:
+        engine = InsightEngine(db, None, _org_id(org))
+        return compute_kpis(db, engine._discover_key_metrics())
+    finally:
+        db.close()
+
+
+def _top_anomaly(org_id: int) -> Optional[Dict[str, Any]]:
+    from insight_engine import InsightEngine
+    from bi_kpis import pick_top_anomaly
+    return pick_top_anomaly(InsightEngine(None, None, org_id).get_all_insights(limit=50))
+
+
 def _insight_summary(org_id: int) -> Dict[str, Any]:
     """Recent anomalies, unseen count, severity breakdown."""
     from insight_engine import InsightEngine
@@ -196,7 +223,7 @@ async def get_bi_overview(
     - Recommendation counts and open action items
     - Overall health status derived from the above signals
     """
-    org_id = org.id
+    org_id = _org_id(org)
 
     # Each section degrades gracefully — a failure in one block
     # never prevents the rest from returning.
@@ -204,6 +231,9 @@ async def get_bi_overview(
     insights      = _safe(lambda: _insight_summary(org_id),           {"total": 0, "unseen": 0, "severity_counts": {}, "recent": []})
     investigations = _safe(lambda: _investigation_summary(org_id),    {"total": 0, "active": 0, "status_counts": {}, "recent": []})
     recommendations = _safe(lambda: _recommendation_summary(org_id),  {"total": 0, "open": 0, "status_counts": {}, "priority_counts": {}, "recent_open": []})
+
+    kpis        = _safe(lambda: _kpis(org),          [])
+    top_anomaly = _safe(lambda: _top_anomaly(org_id), None)
 
     health_status = _safe(
         lambda: _derive_health_status(db_health, insights, recommendations, investigations),
@@ -217,6 +247,8 @@ async def get_bi_overview(
             "status": health_status,
             "database": db_health,
         },
+        "kpis": kpis,
+        "top_anomaly": top_anomaly,
         "insights": insights,
         "investigations": investigations,
         "recommendations": recommendations,
