@@ -172,11 +172,12 @@ def test_gemini3_routed_through_compat_endpoint(monkeypatch):
 
 def test_nl_to_sql_endpoints_use_agent_config():
     """Regression: notebooks/connectors read model_provider from AppConfig (AttributeError)."""
-    import config, inspect
-    from routers import notebooks, connectors
+    import pathlib
+    import config
     agent = config.get_agent_config()
     assert hasattr(agent, "model_provider") and hasattr(agent, "model_name")
     assert not hasattr(config.get_config(), "model_provider")
-    for fn in (notebooks.generate_sql, connectors.nl_query_connector):
-        src = inspect.getsource(fn)
-        assert "get_agent_config()" in src and "get_config()" not in src
+    root = pathlib.Path(__file__).resolve().parent.parent
+    for rel in ("routers/notebooks.py", "routers/connectors.py"):
+        src = (root / rel).read_text()
+        assert "get_agent_config()" in src and "get_config()" not in src, rel
