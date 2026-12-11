@@ -238,9 +238,9 @@ async def nl_query_connector(
 
     # ── 3. Generate SQL via LLM ────────────────────────────────────────────────
     try:
-        from config import get_config
+        from config import get_agent_config
         from llm_client import get_llm_client
-        cfg    = get_config()
+        cfg    = get_agent_config()
         client = get_llm_client(cfg.model_provider, cfg)
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"LLM not configured: {exc}")

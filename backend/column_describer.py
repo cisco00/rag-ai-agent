@@ -226,7 +226,7 @@ def _llm_describe_columns(
         from llm_client import get_llm_client
 
         cfg    = get_agent_config()
-        client = get_llm_client(cfg.provider, cfg)
+        client = get_llm_client(cfg.model_provider, cfg)
 
         # Build a compact schema listing
         schema_lines = []

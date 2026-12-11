@@ -24,7 +24,7 @@ from models import admin_engine
 
 # Optional LLM for AI SQL generation
 try:
-    from config import get_config
+    from config import get_agent_config
     from llm_client import get_llm_client
     HAS_LLM = True
 except ImportError:
@@ -282,7 +282,7 @@ async def generate_sql(
         raise HTTPException(503, "LLM client not available.")
 
     try:
-        cfg = get_config()
+        cfg = get_agent_config()
         client = get_llm_client(cfg.model_provider, cfg)
     except Exception as exc:
         raise HTTPException(503, f"LLM not configured: {exc}")
