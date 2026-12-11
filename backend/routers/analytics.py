@@ -104,6 +104,8 @@ async def get_forecast(request: ForecastRequest, org=Depends(get_current_org),
             return {"chart": result, "stats": {}}
         return result
 
+    except HTTPException:
+        raise
     except Exception as e:
          logger.error(f"Forecast failed: {e}", exc_info=True)
          raise HTTPException(status_code=500, detail="Forecasting engine failed. Please verify that your date and value columns are correctly formatted.")

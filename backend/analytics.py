@@ -6,6 +6,36 @@ from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger(__name__)
 
+def _prophet_allowed() -> bool:
+    """
+    Prophet fits with Stan, which can need >1 GB.  On a small container the OOM
+    killer takes down the whole API process (the browser then only sees
+    "Failed to fetch"), so only use it when there is enough memory.
+    FORECAST_ENGINE=prophet|holtwinters forces the choice; default is automatic.
+    """
+    import os
+    forced = os.getenv("FORECAST_ENGINE", "auto").strip().lower()
+    if forced in ("prophet",):
+        return True
+    if forced in ("holtwinters", "holt-winters", "holt_winters", "statsmodels"):
+        return False
+    limit = None
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            raw = open(path).read().strip()
+            if raw.isdigit():
+                limit = int(raw)
+                break
+        except OSError:
+            pass
+    if limit is None:
+        try:
+            limit = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        except (ValueError, OSError, AttributeError):
+            return True
+    return limit >= 2 * 1024 ** 3        # need ~2 GB of headroom
+
+
 def perform_forecast(
     df: pd.DataFrame,
     date_col: str,
@@ -35,6 +65,8 @@ def perform_forecast(
     # ── 2. Try Prophet ───────────────────────────────────────────────────────
     _prophet_ok = False
     try:
+        if not _prophet_allowed():
+            raise RuntimeError("skipped: not enough memory for Prophet (set FORECAST_ENGINE=prophet to force)")
         from prophet import Prophet
         import logging as _lg
         # Silence Prophet / Stan verbose output
