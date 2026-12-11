@@ -6,6 +6,46 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 
+
+type ListItem = string | number | { [k: string]: unknown };
+
+/** Render any model-produced value as text — never hand an object to React. */
+function asText(v: unknown): string {
+  if (v == null) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (Array.isArray(v)) return v.map(asText).filter(Boolean).join('; ');
+  if (typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    for (const k of ['action', 'finding', 'text', 'description', 'title', 'factor', 'summary', 'headline']) {
+      if (typeof o[k] === 'string' && o[k]) return o[k] as string;
+    }
+    return Object.values(o).map(asText).filter(Boolean).join(' — ');
+  }
+  return String(v);
+}
+
+/** A recommendation may be a string or {action, rationale, priority}. */
+function RecommendationItem({ r }: { r: ListItem }) {
+  if (r && typeof r === 'object') {
+    const o = r as Record<string, unknown>;
+    const priority = typeof o.priority === 'string' ? o.priority.toLowerCase() : '';
+    const color = priority === 'high' ? 'text-red-400 border-red-500/30 bg-red-500/10'
+      : priority === 'medium' ? 'text-amber-400 border-amber-500/30 bg-amber-500/10'
+      : 'text-slate-400 border-slate-600 bg-slate-700/30';
+    return (
+      <>
+        <span className="text-slate-200">{asText(o.action ?? r)}</span>
+        {priority && <span className={`ml-2 text-xs px-1.5 py-0.5 rounded border ${color}`}>{priority}</span>}
+        {typeof o.rationale === 'string' && o.rationale && (
+          <span className="block text-xs text-slate-400 mt-0.5">{o.rationale}</span>
+        )}
+      </>
+    );
+  }
+  return <>{asText(r)}</>;
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface InvStep {
@@ -27,10 +67,11 @@ interface Investigation {
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   headline?: string;
   summary?: string;
-  key_findings?: string[];
-  contributing_factors?: string[];
-  business_impact?: string;
-  recommendations?: string[];
+  // The model sometimes returns objects instead of plain strings, so accept both.
+  key_findings?: ListItem[];
+  contributing_factors?: ListItem[];
+  business_impact?: ListItem;
+  recommendations?: ListItem[];
   confidence?: string;
   steps?: InvStep[];
   step_count?: number;
@@ -324,7 +365,7 @@ function InvestigationDetail({
         {full.headline && (
           <div className="p-4 bg-slate-800/60 rounded-xl border border-slate-700/40">
             <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Headline</p>
-            <p className="text-base font-semibold text-slate-100">{full.headline}</p>
+            <p className="text-base font-semibold text-slate-100">{asText(full.headline)}</p>
           </div>
         )}
 
@@ -332,7 +373,7 @@ function InvestigationDetail({
         {full.summary && (
           <div>
             <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Summary</p>
-            <p className="text-sm text-slate-300 leading-relaxed">{full.summary}</p>
+            <p className="text-sm text-slate-300 leading-relaxed">{asText(full.summary)}</p>
           </div>
         )}
 
@@ -343,7 +384,7 @@ function InvestigationDetail({
             <ul className="space-y-2">
               {full.key_findings.map((f, i) => (
                 <li key={i} className="flex gap-2 text-sm text-slate-300">
-                  <span className="text-blue-400 mt-0.5 shrink-0">•</span> {f}
+                  <span className="text-blue-400 mt-0.5 shrink-0">•</span> <span>{asText(f)}</span>
                 </li>
               ))}
             </ul>
@@ -357,7 +398,7 @@ function InvestigationDetail({
             <ul className="space-y-2">
               {full.contributing_factors.map((f, i) => (
                 <li key={i} className="flex gap-2 text-sm text-slate-300">
-                  <span className="text-amber-400 mt-0.5 shrink-0">•</span> {f}
+                  <span className="text-amber-400 mt-0.5 shrink-0">•</span> <span>{asText(f)}</span>
                 </li>
               ))}
             </ul>
@@ -368,7 +409,7 @@ function InvestigationDetail({
         {full.business_impact && (
           <div className="p-4 bg-amber-500/8 border border-amber-500/20 rounded-xl">
             <p className="text-xs text-amber-400/80 uppercase tracking-wider mb-1.5">Business Impact</p>
-            <p className="text-sm text-slate-200">{full.business_impact}</p>
+            <p className="text-sm text-slate-200">{asText(full.business_impact)}</p>
           </div>
         )}
 
@@ -379,7 +420,7 @@ function InvestigationDetail({
             <ul className="space-y-2">
               {full.recommendations.map((r, i) => (
                 <li key={i} className="flex gap-2 text-sm text-slate-300">
-                  <span className="text-emerald-400 mt-0.5 shrink-0">•</span> {r}
+                  <span className="text-emerald-400 mt-0.5 shrink-0">•</span> <span className="min-w-0"><RecommendationItem r={r} /></span>
                 </li>
               ))}
             </ul>
