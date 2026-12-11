@@ -284,8 +284,37 @@ def test_cross_provider_fallback(monkeypatch):
     monkeypatch.setenv("LLM_FALLBACK_MODELS", "")
     monkeypatch.setenv("LLM_FALLBACK_PROVIDER", "groq")
     monkeypatch.setenv("LLM_FALLBACK_MODEL", "llama-x")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     other = LimitedClient(set())
     monkeypatch.setattr(llm_models, "_build_client", lambda prov, cfg, **kw: other)
     cfg = types.SimpleNamespace(llm_api_key="k")
     c = AdaptiveLLMClient(LimitedClient({"main"}), "google", cfg)
     assert c.chat_completion("main", []) == "ok:llama-x"
+
+
+def test_auto_fallback_uses_groq_when_its_key_is_set(monkeypatch):
+    for k in ("LLM_FALLBACK_PROVIDER", "LLM_FALLBACK_MODEL", "DEEPSEEK_API_KEY",
+              "DASHSCOPE_API_KEY", "QWEN_API_KEY", "MISTRAL_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test")
+    built = {}
+    other = LimitedClient(set())
+
+    def build(prov, cfg, **kw):
+        built["prov"], built["key"] = prov, cfg.llm_api_key
+        return other
+    monkeypatch.setattr(llm_models, "_build_client", build)
+    cfg = types.SimpleNamespace(llm_api_key="gemini-universal-key")
+    c = AdaptiveLLMClient(LimitedClient({"main"}), "google", cfg)
+    assert c.chat_completion("main", []) == "ok:llama-3.3-70b-versatile"
+    assert built == {"prov": "groq", "key": "gsk-test"}      # never the Gemini key
+
+
+def test_no_auto_fallback_without_keys(monkeypatch):
+    for k in ("LLM_FALLBACK_PROVIDER", "LLM_FALLBACK_MODEL", "GROQ_API_KEY", "DEEPSEEK_API_KEY",
+              "DASHSCOPE_API_KEY", "QWEN_API_KEY", "MISTRAL_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "")
+    with pytest.raises(Limited):
+        AdaptiveLLMClient(LimitedClient({"main"}), "google").chat_completion("main", [])

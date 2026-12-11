@@ -157,14 +157,34 @@ def fallback_models_for(provider: str) -> List[str]:
     return list(DEFAULT_FALLBACK_MODELS.get(provider, []))
 
 
-def _cross_provider_fallback() -> Optional[Tuple[str, str, Optional[str]]]:
-    """(provider, model, api_key) from LLM_FALLBACK_PROVIDER / _MODEL / _API_KEY, if configured."""
+# Tried automatically (in order) when their own API key env var is set and
+# no explicit LLM_FALLBACK_PROVIDER is configured.  Retired names self-heal
+# through the not-found remap.
+AUTO_FALLBACKS: List[Tuple[str, str]] = [
+    ("groq", "llama-3.3-70b-versatile"),
+    ("deepseek", "deepseek-chat"),
+    ("qwen", "qwen-plus"),
+    ("mistral", "mistral-small-latest"),
+]
+
+
+def _cross_provider_fallbacks(current: str) -> List[Tuple[str, str, Optional[str]]]:
+    """[(provider, model, api_key)] — explicit LLM_FALLBACK_* first, then providers whose key is set."""
     import os
+    from llm_client import OPENAI_COMPATIBLE_PROVIDERS, compatible_provider_key
+    out: List[Tuple[str, str, Optional[str]]] = []
     prov = (os.getenv("LLM_FALLBACK_PROVIDER") or "").strip()
     model = (os.getenv("LLM_FALLBACK_MODEL") or "").strip()
-    if not prov or not model:
-        return None
-    return prov, model, os.getenv("LLM_FALLBACK_API_KEY") or None
+    if prov and model:
+        key = os.getenv("LLM_FALLBACK_API_KEY") or (
+            compatible_provider_key(prov) if prov in OPENAI_COMPATIBLE_PROVIDERS else None)
+        out.append((prov, model, key or None))
+    for p, m in AUTO_FALLBACKS:
+        if p != current and p != prov and p in OPENAI_COMPATIBLE_PROVIDERS:
+            key = compatible_provider_key(p)
+            if key:
+                out.append((p, m, key))
+    return out
 
 
 class AdaptiveLLMClient(LLMClient):
@@ -172,8 +192,8 @@ class AdaptiveLLMClient(LLMClient):
     Wraps a real client and adapts to what the provider currently offers:
       * a retired/renamed model is replaced with the closest current one
       * a rate-limited / out-of-quota model falls back to backup models
-        (same provider: LLM_FALLBACK_MODELS; other provider:
-        LLM_FALLBACK_PROVIDER + LLM_FALLBACK_MODEL [+ LLM_FALLBACK_API_KEY])
+        (same provider: LLM_FALLBACK_MODELS; other providers: LLM_FALLBACK_PROVIDER/MODEL/
+        API_KEY, else automatically any of groq/deepseek/qwen/mistral whose key is set)
     """
 
     def __init__(self, inner: LLMClient, provider: str, config: Any = None):
@@ -216,9 +236,9 @@ class AdaptiveLLMClient(LLMClient):
         for m in fallback_models_for(self.provider):
             if m != primary and not _cooling(self.provider, m):
                 yield (f"{self.provider}/{m}", self.provider, m, self.inner)
-        cross = _cross_provider_fallback()
-        if cross and not _cooling(cross[0], cross[1]):
-            prov, model, key = cross
+        for prov, model, key in _cross_provider_fallbacks(self.provider):
+            if _cooling(prov, model):
+                continue
             client = None
             try:
                 import copy
