@@ -1025,3 +1025,18 @@ def get_llm_client(provider: str, config) -> LLMClient:
     """
     from llm_models import AdaptiveLLMClient
     return AdaptiveLLMClient(_build_client(provider, config), provider, config)
+
+
+def simple_completion(messages: List[Dict[str, Any]], max_tokens: int = 1800,
+                      model: Optional[str] = None) -> str:
+    """
+    One-shot text completion using the platform's configured provider/model
+    (LLM_PROVIDER / LLM_MODEL_NAME / provider keys), including backup models.
+    Raises a friendly ModelAPIError-style message upstream; returns stripped text.
+    """
+    from config import get_agent_config
+    cfg = get_agent_config()
+    client = get_llm_client(cfg.model_provider, cfg)
+    resp = client.chat_completion(model=model or cfg.model_name, messages=messages,
+                                  max_tokens=max_tokens)
+    return (resp.choices[0].message.content or "").strip()

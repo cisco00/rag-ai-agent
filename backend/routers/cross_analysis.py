@@ -37,33 +37,10 @@ router = APIRouter()
 
 # ── LLM helpers (re-uses the same client pattern as analytics_interpret) ──────
 
-def _get_llm_client():
-    try:
-        import openai
-        api_key = (
-            os.environ.get("OPENAI_API_KEY") or
-            os.environ.get("ANTHROPIC_API_KEY") or
-            os.environ.get("LLM_API_KEY", "")
-        )
-        base_url = os.environ.get("LLM_BASE_URL") or None
-        return openai.OpenAI(api_key=api_key, base_url=base_url) if base_url \
-               else openai.OpenAI(api_key=api_key)
-    except ImportError:
-        return None
-
-
 def _call_llm(messages: list, temperature: float = 0.3, max_tokens: int = 2000) -> str:
-    client = _get_llm_client()
-    if client is None:
-        raise RuntimeError("LLM library not available. Install openai.")
-    model = os.environ.get("LLM_MODEL", "gpt-4o-mini")
-    resp = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=temperature,
-        max_tokens=max_tokens,
-    )
-    return resp.choices[0].message.content.strip()
+    """Uses the platform provider/model (Gemini, Groq, OpenAI, ...) with backup models."""
+    from llm_client import simple_completion
+    return simple_completion(messages, max_tokens=max_tokens)
 
 
 def _get_org_context(org) -> tuple:

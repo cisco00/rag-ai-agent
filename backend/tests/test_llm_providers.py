@@ -181,3 +181,30 @@ def test_nl_to_sql_endpoints_use_agent_config():
     for rel in ("routers/notebooks.py", "routers/connectors.py"):
         src = (root / rel).read_text()
         assert "get_agent_config()" in src and "get_config()" not in src, rel
+
+
+def test_simple_completion_uses_platform_provider(monkeypatch):
+    import types
+    import llm_client as lc
+    import config
+    seen = {}
+
+    class Fake:
+        def chat_completion(self, model, messages, max_tokens=0, **k):
+            seen.update(model=model, max_tokens=max_tokens)
+            msg = types.SimpleNamespace(content="  hello ")
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+
+    monkeypatch.setattr(lc, "get_llm_client", lambda prov, cfg: Fake())
+    monkeypatch.setattr(config, "get_agent_config",
+                        lambda: types.SimpleNamespace(model_provider="google", model_name="m-1"))
+    assert lc.simple_completion([{"role": "user", "content": "x"}], max_tokens=50) == "hello"
+    assert seen == {"model": "m-1", "max_tokens": 50}
+
+
+def test_analytics_routers_do_not_require_openai_key():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    for rel in ("routers/cross_analysis.py", "routers/analytics_interpret.py"):
+        src = (root / rel).read_text()
+        assert "OPENAI_API_KEY" not in src and "simple_completion" in src, rel

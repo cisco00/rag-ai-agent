@@ -50,34 +50,11 @@ class FollowUpRequest(BaseModel):
 
 # ── LLM call helper ───────────────────────────────────────────────────────────
 
-def _get_llm_client():
-    """Return an openai-compatible client using the platform's LLM key."""
-    try:
-        import openai
-        api_key = (
-            os.environ.get("OPENAI_API_KEY") or
-            os.environ.get("ANTHROPIC_API_KEY") or
-            os.environ.get("LLM_API_KEY", "")
-        )
-        base_url = os.environ.get("LLM_BASE_URL") or None
-        if base_url:
-            return openai.OpenAI(api_key=api_key, base_url=base_url)
-        return openai.OpenAI(api_key=api_key)
-    except ImportError:
-        return None
-
-
-def _call_llm(messages: list, model: str = "gpt-4o-mini", temperature: float = 0.3) -> str:
-    client = _get_llm_client()
-    if client is None:
-        raise RuntimeError("LLM library not available. Install openai.")
-    resp = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=temperature,
-        max_tokens=1800,
-    )
-    return resp.choices[0].message.content.strip()
+def _call_llm(messages: list, model: str = "", temperature: float = 0.3) -> str:
+    """Uses the platform provider/model (Gemini, Groq, OpenAI, ...) with backup models.
+    The legacy *model* argument is ignored unless it was explicitly customised."""
+    from llm_client import simple_completion
+    return simple_completion(messages, max_tokens=1800, model=model or None)
 
 
 # ── Module-specific prompts ───────────────────────────────────────────────────
