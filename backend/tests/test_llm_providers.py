@@ -142,3 +142,29 @@ def test_config_requires_a_key_for_new_providers(monkeypatch, provider, env):
     _agent_cfg(monkeypatch, provider, **{env: "k"}).validate()          # provider-specific key ok
     monkeypatch.delenv(env)
     _agent_cfg(monkeypatch, provider, LLM_API_KEY="k").validate()       # universal key ok
+
+
+def test_gemini3_history_carries_thought_signatures():
+    import llm_client as lc
+    lc._thought_signatures.clear()
+    lc._thought_signatures["call_1"] = "REAL"
+    msgs = [{"role": "user", "content": "hi"},
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "call_1", "type": "function", "function": {"name": "f", "arguments": "{}"}},
+                {"id": "call_2", "type": "function", "function": {"name": "g", "arguments": "{}"}}]}]
+    out = lc.GeminiOpenAICompatClient._with_signatures(msgs)
+    sigs = [tc["extra_content"]["google"]["thought_signature"] for tc in out[1]["tool_calls"]]
+    assert sigs == ["REAL", "skip_thought_signature_validator"]
+    assert "extra_content" not in msgs[1]["tool_calls"][0]        # input not mutated
+
+
+def test_gemini3_routed_through_compat_endpoint(monkeypatch):
+    import llm_client as lc
+    assert lc._is_gemini3("models/gemini-3.8-flash")
+    assert not lc._is_gemini3("gemini-2.5-flash")
+    seen = {}
+    monkeypatch.setattr(lc.OpenAIClientWrapper, "chat_completion",
+                        lambda self, model, messages, *a, **k: seen.update(model=model) or "ok")
+    c = lc.GeminiOpenAICompatClient.__new__(lc.GeminiOpenAICompatClient)
+    assert c.chat_completion("models/gemini-3.8-flash", [{"role": "user", "content": "x"}]) == "ok"
+    assert seen["model"] == "gemini-3.8-flash"

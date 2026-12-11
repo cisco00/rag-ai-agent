@@ -494,12 +494,69 @@ class AnthropicClientWrapper(LLMClient):
 # Google Gemini client (existing — preserved as-is)
 # ---------------------------------------------------------------------------
 
+GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+# Accepted by Gemini 3 in place of a real signature (documented escape hatch).
+_SKIP_SIGNATURE = "skip_thought_signature_validator"
+_thought_signatures: Dict[str, str] = {}      # tool_call id -> signature (bounded)
+
+
+class GeminiOpenAICompatClient(OpenAIClientWrapper):
+    """
+    Gemini 3 models require every function call in the history to carry the
+    `thought_signature` the model returned, otherwise the API answers
+    "400 Function call is missing a thought_signature".  The legacy
+    google-generativeai SDK cannot carry that field, so Gemini 3 goes through
+    Google's OpenAI-compatible endpoint, where it travels as
+    tool_calls[].extra_content.google.thought_signature.
+    """
+
+    def __init__(self, api_key: str):
+        super().__init__(api_key=api_key, base_url=GEMINI_OPENAI_BASE_URL,
+                         provider_name="google")
+
+    @staticmethod
+    def _with_signatures(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        out = []
+        for m in messages:
+            if m.get("role") == "assistant" and m.get("tool_calls"):
+                m = dict(m)
+                calls = []
+                for tc in m["tool_calls"]:
+                    tc = dict(tc)
+                    sig = _thought_signatures.get(tc.get("id", ""), _SKIP_SIGNATURE)
+                    tc["extra_content"] = {"google": {"thought_signature": sig}}
+                    calls.append(tc)
+                m["tool_calls"] = calls
+            out.append(m)
+        return out
+
+    def chat_completion(self, model, messages, *args, **kwargs):
+        model = model.split("/", 1)[-1]          # "models/gemini-3..." -> "gemini-3..."
+        return super().chat_completion(model, self._with_signatures(messages), *args, **kwargs)
+
+    def _parse_tool_calls(self, raw_calls) -> List[ToolCall]:
+        for tc in raw_calls:
+            extra = getattr(tc, "model_extra", None) or {}
+            sig = ((extra.get("extra_content") or {}).get("google") or {}).get("thought_signature")
+            if sig and tc.id:
+                if len(_thought_signatures) > 2000:
+                    _thought_signatures.clear()
+                _thought_signatures[tc.id] = sig
+        return super()._parse_tool_calls(raw_calls)
+
+
+def _is_gemini3(model: str) -> bool:
+    return model.split("/", 1)[-1].lower().startswith("gemini-3")
+
+
 class GoogleGeminiClient(LLMClient):
     def __init__(self, api_key: str):
         if not HAS_GOOGLE:
             raise ImportError("google-generativeai not installed")
         genai.configure(api_key=api_key)
         self.model = None
+        self._api_key = api_key
+        self._compat: Optional[GeminiOpenAICompatClient] = None
 
     def list_models(self) -> List[str]:
         out = []
@@ -610,6 +667,12 @@ class GoogleGeminiClient(LLMClient):
         max_tokens: int = 1024,
         observability_tags: Optional[List[str]] = None,
     ) -> CompletionResponse:
+        if _is_gemini3(model) and HAS_OPENAI:
+            if self._compat is None:
+                self._compat = GeminiOpenAICompatClient(self._api_key)
+            return self._compat.chat_completion(
+                model, messages, tools, tool_choice, max_tokens, observability_tags)
+
         system_instruction, history = self._convert_messages(messages)
 
         gemini_tools = self._convert_tools(tools)
