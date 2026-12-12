@@ -252,6 +252,12 @@ class AdaptiveLLMClient(LLMClient):
                 yield (f"{prov}/{model}", prov, model, client)
 
     def chat_completion(self, model: str, *args: Any, **kwargs: Any):
+        # last line of defence: tool results are data, never send them unmasked
+        from data_masking import mask_messages
+        if "messages" in kwargs:
+            kwargs["messages"] = mask_messages(kwargs["messages"])
+        elif args:
+            args = (mask_messages(args[0]),) + tuple(args[1:])
         last_exc: Optional[BaseException] = None
         if not _cooling(self.provider, model):
             try:

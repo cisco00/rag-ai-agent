@@ -232,8 +232,9 @@ def _llm_describe_columns(
         schema_lines = []
         for col_name, col_type in schema:
             samples = sample_map.get(col_name, [])
+            from data_masking import mask_value
             sample_str = (
-                ", ".join(str(s) for s in samples[:5]) if samples else "no samples"
+                ", ".join(str(mask_value(col_name, s)) for s in samples[:5]) if samples else "no samples"
             )
             schema_lines.append(f"  - {col_name} ({col_type}): samples [{sample_str}]")
 

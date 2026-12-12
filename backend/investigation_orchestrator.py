@@ -36,6 +36,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
+from data_masking import mask_text as _mask_text
+
 # ---------------------------------------------------------------------------
 # Cost / safety constants
 # ---------------------------------------------------------------------------
@@ -639,7 +641,7 @@ class InvestigationOrchestrator:
             history: List[Dict] = []
             for prev in completed_steps[-3:]:  # last 3 steps for context
                 history.append({"role": "user", "content": prev["sub_question"]})
-                history.append({"role": "assistant", "content": prev.get("result_summary", "")})
+                history.append({"role": "assistant", "content": _mask_text(prev.get("result_summary", ""))})
 
             # Assemble enriched prompt (runs synchronously here)
             try:
@@ -766,8 +768,8 @@ class InvestigationOrchestrator:
         """Generate the final structured investigation report."""
         steps_text = "\n\n".join(
             f"Step {s['step_number']}: {s['sub_question']}\n"
-            f"Finding: {s['finding']}\n"
-            f"Data: {s.get('result_summary', '')[:500]}"
+            f"Finding: {_mask_text(s['finding'])}\n"
+            f"Data: {_mask_text(s.get('result_summary', '')[:500])}"
             for s in completed_steps
         )
 

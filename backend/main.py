@@ -452,7 +452,9 @@ class QueryProcessor:
                 # Bug #17: store (name, args) tuple
                 tools_used.append((tc.function.name, parsed_args))
 
-                content = str(tool_result)
+                # Mask personal data in what the model sees (the UI keeps the real rows)
+                from data_masking import mask_for_llm
+                content = mask_for_llm(tool_result)
                 if len(content) > 50_000:
                     content = content[:50_000] + "... [TRUNCATED]"
                     logger.warning(f"Tool {tc.function.name} result truncated")
