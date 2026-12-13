@@ -31,7 +31,7 @@ import {
   GitMerge,
   Pencil,
 } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, getAccessToken, getApiKey, isDesktopMode } from '../../lib/api';
 import { ChartDisplay } from './ChartDisplay';
 import { ShareModal } from './ShareModal';
 import { ExportModal } from './ExportModal';
@@ -437,8 +437,9 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
 
       // Use SSE streaming endpoint
       const baseUrl = (window as any).__VELA_API_URL__ || (import.meta as any).env.VITE_API_URL || 'http://localhost:8000';
-      const accessToken = localStorage.getItem('vela_access_token');
-      const apiKey = localStorage.getItem('vela_api_key');
+      // Stored values are encoded — always read them through the shared helpers
+      const accessToken = isDesktopMode() ? null : getAccessToken();
+      const apiKey = isDesktopMode() ? null : getApiKey();
 
       const body = JSON.stringify({
         query: queryText,

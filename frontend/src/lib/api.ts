@@ -93,7 +93,7 @@ async function tryRefreshToken(): Promise<string | null> {
 /** Sleep helper */
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, as?: 'blob'): Promise<T> {
   const baseUrl = getBaseUrl();
   const url = path.startsWith('http') ? path : `${baseUrl}${path}`;
 
@@ -161,6 +161,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
         throw new Error(errorDetail);
       }
 
+      if (as === 'blob') return (await response.blob()) as unknown as T;
+
       const contentType = response.headers.get('content-type');
       if (contentType && contentType.includes('application/json')) {
         return response.json();
@@ -193,6 +195,10 @@ export const api = {
       method: 'POST',
       body: body instanceof FormData ? body : JSON.stringify(body),
     }),
+
+  /** POST JSON and receive a file (PDF, PPTX, XLSX, CSV…) with full auth and token refresh. */
+  postBlob: (path: string, body?: any, options?: RequestInit) =>
+    request<Blob>(path, { ...options, method: 'POST', body: JSON.stringify(body) }, 'blob'),
 
   put: <T>(path: string, body?: any, options?: RequestInit) =>
     request<T>(path, {

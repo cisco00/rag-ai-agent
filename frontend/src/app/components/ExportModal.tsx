@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { api } from '../../lib/api';
 import { X, FileDown, FileText, Presentation, CheckCircle, Table2, FileSpreadsheet } from 'lucide-react';
 
 interface ExportModalProps {
   message: any;
   onClose: () => void;
-  apiKey: string;
+  apiKey?: string; // no longer used: requests authenticate through the shared api helper
 }
 
 type ExportFormat = 'pdf' | 'pptx' | 'csv' | 'xlsx';
@@ -34,7 +35,7 @@ function extractTableData(message: any): { columns: string[]; rows: any[] } | nu
   return null;
 }
 
-export function ExportModal({ message, onClose, apiKey }: ExportModalProps) {
+export function ExportModal({ message, onClose }: ExportModalProps) {
   const [exportFormat, setExportFormat] = useState<ExportFormat>('csv');
   const [isExporting, setIsExporting] = useState(false);
   const [exported, setExported] = useState(false);
@@ -48,12 +49,6 @@ export function ExportModal({ message, onClose, apiKey }: ExportModalProps) {
     setError('');
 
     try {
-      const requestApiKey = apiKey || localStorage.getItem('vela_api_key') || '';
-      const apiBase =
-        (window as any).__VELA_API_URL__ ||
-        (import.meta as any).env?.VITE_API_URL ||
-        'http://localhost:8000';
-
       if (exportFormat === 'csv' || exportFormat === 'xlsx') {
         if (!tableData) throw new Error('No table data available to export.');
         const safeName = (message?.content || 'export')
@@ -62,16 +57,9 @@ export function ExportModal({ message, onClose, apiKey }: ExportModalProps) {
           .trim()
           .replace(/\s+/g, '_') || 'export';
 
-        const res = await fetch(`${apiBase}/export/${exportFormat}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(requestApiKey ? { 'X-API-KEY': requestApiKey } : {}),
-          },
-          body: JSON.stringify({ columns: tableData.columns, rows: tableData.rows, filename: safeName }),
+        const blob = await api.postBlob(`/export/${exportFormat}`, {
+          columns: tableData.columns, rows: tableData.rows, filename: safeName,
         });
-        if (!res.ok) throw new Error(`Export failed (${res.status})`);
-        const blob = await res.blob();
         const ext = exportFormat === 'csv' ? 'csv' : 'xlsx';
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -84,20 +72,11 @@ export function ExportModal({ message, onClose, apiKey }: ExportModalProps) {
       } else {
         // PDF / PPTX — existing flow
         const endpoint = exportFormat === 'pdf' ? '/export/pdf' : '/export/pptx';
-        const res = await fetch(`${apiBase}${endpoint}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(requestApiKey ? { 'X-API-KEY': requestApiKey } : {}),
-          },
-          body: JSON.stringify({
-            query: message.content || 'report',
-            visual_type: message.visualization?.type || 'table',
-            visual_data: message.visualization?.data || {},
-          }),
+        const blob = await api.postBlob(endpoint, {
+          query: message.content || 'report',
+          visual_type: message.visualization?.type || 'table',
+          visual_data: message.visualization?.data || {},
         });
-        if (!res.ok) throw new Error(`Export failed (${res.status})`);
-        const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
