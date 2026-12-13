@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { ThemeSwitcher } from './ThemeSwitcher';
 import {
   LayoutDashboard,
   Database,
@@ -416,6 +417,8 @@ export function Sidebar({
           collapsed={collapsed}
           onCreateOrg={onCreateOrg}
         />
+
+        <ThemeSwitcher compact={collapsed} />
 
         {user && !collapsed && (
           <div className="bg-slate-800/50 p-3 rounded-2xl flex items-center gap-3 border border-slate-700/50">

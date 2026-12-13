@@ -7,6 +7,18 @@
       <title>Vela</title>
       <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <script>
+    (function () {
+      try {
+        var c = localStorage.getItem('vela_theme');
+        var t = (c === 'light' || c === 'dark' || c === 'grey') ? c
+          : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        var r = document.documentElement;
+        r.setAttribute('data-theme', t);
+        if (t !== 'light') r.classList.add('dark');
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
     <body>

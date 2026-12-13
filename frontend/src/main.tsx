@@ -3,6 +3,9 @@
   import { Component, type ReactNode } from "react";
   import App from "./app/App.tsx";
   import "./styles/index.css";
+  import { initTheme } from "./lib/theme";
+
+  initTheme();
 
   class ErrorBoundary extends Component<
     { children: ReactNode },

@@ -80,6 +80,38 @@
   --sidebar-ring: #3D8EFF;
 }
 
+/* ── Vela grey (graphite) palette ───────────────────────────────────────── */
+:root[data-theme="grey"] {
+  --background: #2B2E33;
+  --foreground: #E4E7EB;
+  --card: #363A40;
+  --card-foreground: #E4E7EB;
+  --popover: #363A40;
+  --popover-foreground: #E4E7EB;
+  --primary: #6FA8FF;
+  --primary-foreground: #14171A;
+  --secondary: #3E434A;
+  --secondary-foreground: #E4E7EB;
+  --muted: #3E434A;
+  --muted-foreground: #A0A6B0;
+  --accent: #6FA8FF;
+  --accent-foreground: #14171A;
+  --destructive: #FF6B7F;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.06);
+  --input-background: #3E434A;
+  --ring: #6FA8FF;
+  --sidebar: #25282C;
+  --sidebar-foreground: #E4E7EB;
+  --sidebar-primary: #6FA8FF;
+  --sidebar-primary-foreground: #14171A;
+  --sidebar-accent: #3E434A;
+  --sidebar-accent-foreground: #E4E7EB;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: #6FA8FF;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
