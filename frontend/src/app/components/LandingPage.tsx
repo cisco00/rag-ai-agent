@@ -1,312 +1,254 @@
-import { BarChart3, MessageSquare, Zap, Database, TrendingUp, Clock, ArrowRight, CheckCircle, Sparkles } from 'lucide-react';
+import {
+  ArrowRight, Search, FlaskConical, Lightbulb, MessageSquare, BarChart3, Wand2,
+  ShieldCheck, Server, KeyRound, Users, PlayCircle, Lock, Database,
+} from 'lucide-react';
 
 interface LandingPageProps {
   onGetStarted: () => void;
 }
 
+const DEMO_FILE_ID = '1-dZiC1M3Cv8Z0O1lDqg1U3H7AO2qnh1L';
+const DEMO_EMBED = `https://drive.google.com/file/d/${DEMO_FILE_ID}/preview`;
+const DEMO_LINK = `https://drive.google.com/file/d/${DEMO_FILE_ID}/view`;
+
+// Vela palette: bg #07101F, card #0D1B30, border #1B3050, accent #3D8EFF, green #3DDCA0
+const card = 'bg-[#0D1B30] border border-[#1B3050] rounded-2xl';
+const muted = 'text-[#A9BBD0]';
+const focus = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D8EFF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07101F]';
+
 export function LandingPage({ onGetStarted }: LandingPageProps) {
-  const features = [
+  const steps = [
     {
-      icon: MessageSquare,
-      title: 'Ask Questions, Get Answers',
-      description: 'Simply type or speak your questions about your data in plain English. No technical knowledge required.',
-      color: 'blue',
+      icon: Search, tag: 'Notice', title: 'Proactive insights',
+      text: 'Vela scans your data for unusual movement and ranks what it finds by severity. Your overview opens with the biggest change and your headline metrics, each with its trend against the previous period.',
     },
     {
-      icon: BarChart3,
-      title: 'Instant Visualizations',
-      description: 'See your data come to life with beautiful charts and graphs generated automatically from your questions.',
-      color: 'purple',
+      icon: FlaskConical, tag: 'Explain', title: 'Investigations',
+      text: 'Ask "why did revenue drop?" in plain English. Vela plans the steps, queries your data and writes a report: key findings, contributing factors, business impact and a confidence level. It runs in the background with live progress and spending limits.',
     },
     {
-      icon: Database,
-      title: 'Connect Any Data Source',
-      description: 'Upload Excel files, connect your database, or import CSV files. We support all major data formats.',
-      color: 'green',
-    },
-    {
-      icon: TrendingUp,
-      title: 'Predict Future Trends',
-      description: "Use advanced forecasting to see what's coming next. Make smarter decisions based on data predictions.",
-      color: 'orange',
-    },
-    {
-      icon: Clock,
-      title: 'Automated Reports',
-      description: 'Schedule reports to be sent automatically. Save time and keep everyone informed without lifting a finger.',
-      color: 'red',
-    },
-    {
-      icon: Zap,
-      title: 'Real-Time Updates',
-      description: 'Watch your data update live. Perfect for monitoring sales, website traffic, or any real-time metrics.',
-      color: 'indigo',
+      icon: Lightbulb, tag: 'Act', title: 'Tracked recommendations',
+      text: 'Every investigation ends with prioritised actions and the reasoning behind each. Accept, assign and follow them up, so insight does not stop at a report nobody opens.',
     },
   ];
 
-  const howItWorks = [
-    {
-      step: '1',
-      title: 'Connect Your Data',
-      description: 'Upload a spreadsheet or connect your database. It takes less than a minute.',
-      icon: Database,
-    },
-    {
-      step: '2',
-      title: 'Ask Your Questions',
-      description: 'Type or speak questions like "What were my top products last month?"',
-      icon: MessageSquare,
-    },
-    {
-      step: '3',
-      title: 'Get Instant Insights',
-      description: 'See answers with charts and visualizations. Share or export your findings.',
-      icon: BarChart3,
-    },
+  const noCode = [
+    { icon: MessageSquare, title: 'Ask in plain English', text: 'Natural-language questions become SQL against your own database, with query history and reusable templates.' },
+    { icon: BarChart3, title: 'Statistics, explained', text: 'Forecasting, anomaly detection, correlation, clustering, regression and hypothesis tests, each with a plain-language reading of the result.' },
+    { icon: Wand2, title: 'Clean data, no code', text: 'A visual pipeline with 22 operations to clean, join and reshape tables, plus profiling and data-quality checks.' },
   ];
 
-  const useCases = [
-    {
-      title: 'Sales Teams',
-      description: 'Track performance, identify top sellers, and forecast revenue without spreadsheet formulas.',
-    },
-    {
-      title: 'Business Owners',
-      description: 'Understand your business metrics at a glance. Make data-driven decisions confidently.',
-    },
-    {
-      title: 'Marketing Teams',
-      description: 'Analyze campaign performance, customer behavior, and ROI with simple questions.',
-    },
-    {
-      title: 'Operations',
-      description: 'Monitor inventory, track efficiency, and spot issues before they become problems.',
-    },
+  const trust = [
+    { icon: KeyRound, title: 'Bring your own AI', text: 'Use Gemini, OpenAI, Anthropic, Azure OpenAI, Groq, DeepSeek, Qwen, Mistral and others. Vela switches to a backup model when one is rate-limited.' },
+    { icon: Lock, title: 'Personal data masked', text: 'Emails, phone numbers, card numbers, names and other personal identifiers are replaced with anonymous tokens before anything is sent to an AI provider.' },
+    { icon: Server, title: 'Self-hosted or desktop', text: 'Run Vela in your own environment. Your database stays where it is. Only what a question needs is sent to the provider you choose.' },
+    { icon: ShieldCheck, title: 'Governance built in', text: 'Per-table permissions, a data catalog, audit logs, two-factor sign-in, SSO, API keys, separate organizations and your own branding.' },
   ];
 
-  const benefits = [
-    'No coding or technical skills needed',
-    'Works with Excel, CSV, and databases',
-    'Voice-enabled for hands-free queries',
-    'Share insights with your team instantly',
-    'Automatic report scheduling',
-    'Enterprise-grade security',
+  const faqs = [
+    { q: 'Where does my data go?', a: 'Your database and files stay in your own Vela environment. When you use an AI feature, Vela sends the question, table structure and the results needed to answer it to the AI provider you configured, with personal identifiers masked first. You choose the provider.' },
+    { q: 'Which AI models can I use?', a: 'Gemini, OpenAI, Anthropic, Azure OpenAI, Groq, DeepSeek, Qwen, Mistral, OpenRouter and any OpenAI-compatible service, including a model you host yourself. Vela finds the models your key can use.' },
+    { q: 'Can I run it on my own servers?', a: 'Yes. Vela can be self-hosted with Docker or run as a desktop app. The demo above shows a self-hosted install from start to finish.' },
+    { q: 'Do I need to know SQL?', a: 'No. Ask in plain English and Vela writes and runs the query. If you do know SQL, you can read and edit what it wrote.' },
   ];
-
-  const getColorClasses = (color: string) => {
-    const colors: Record<string, string> = {
-      blue: 'bg-blue-100 text-blue-600',
-      purple: 'bg-purple-100 text-purple-600',
-      green: 'bg-green-100 text-green-600',
-      orange: 'bg-orange-100 text-orange-600',
-      red: 'bg-red-100 text-red-600',
-      indigo: 'bg-indigo-100 text-indigo-600',
-    };
-    return colors[color] || colors.blue;
-  };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#07101F] text-[#DCE8F4]" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
       {/* Navigation */}
-      <nav className="border-b border-gray-200 bg-white sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="size-8 text-blue-600" />
-              <span className="text-2xl font-bold text-gray-900">Vela</span>
-            </div>
-            <button
-              onClick={onGetStarted}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
-            >
-              Get Started
-            </button>
+      <header className="sticky top-0 z-50 border-b border-[#16294A] bg-[#07101F]/90 backdrop-blur">
+        <nav className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between" aria-label="Main">
+          <span className="text-xl font-bold tracking-wide">VELA</span>
+          <div className="hidden md:flex items-center gap-7 text-sm">
+            <a href="#how" className={`${muted} hover:text-white rounded ${focus}`}>How it works</a>
+            <a href="#demo" className={`${muted} hover:text-white rounded ${focus}`}>Demo</a>
+            <a href="#audiences" className={`${muted} hover:text-white rounded ${focus}`}>For teams</a>
+            <a href="#trust" className={`${muted} hover:text-white rounded ${focus}`}>Security</a>
+            <a href="#faq" className={`${muted} hover:text-white rounded ${focus}`}>FAQ</a>
+          </div>
+          <button onClick={onGetStarted} className={`px-4 py-2 text-sm font-semibold rounded-lg bg-[#3D8EFF] text-[#07101F] hover:bg-[#5BA0FF] ${focus}`}>
+            Sign in / Get started
+          </button>
+        </nav>
+      </header>
+
+      {/* Hero */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-14 flex flex-col gap-6">
+        <span className="text-xs sm:text-sm tracking-[0.14em] uppercase font-semibold text-[#3DDCA0]">Vela · AI analytics</span>
+        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.08] max-w-4xl" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", textWrap: 'balance' }}>
+          An AI analyst that finds what changed, explains why, and tells you what to do.
+        </h1>
+        <p className={`text-lg sm:text-xl max-w-2xl ${muted}`}>
+          Connect your database or upload a file. Vela watches your numbers, investigates the causes behind a swing, and turns the findings into actions your team can track. It works with the AI provider you choose.
+        </p>
+        <div className="flex flex-wrap gap-3 pt-2">
+          <button onClick={onGetStarted} className={`inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-semibold bg-[#3D8EFF] text-[#07101F] hover:bg-[#5BA0FF] ${focus}`}>
+            Get started <ArrowRight size={18} aria-hidden />
+          </button>
+          <a href="#demo" className={`inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-medium border border-[#28405F] hover:bg-[#0D1B30] ${focus}`}>
+            <PlayCircle size={18} aria-hidden /> Watch the demo
+          </a>
+        </div>
+      </section>
+
+      {/* Demo */}
+      <section id="demo" className="max-w-5xl mx-auto px-4 sm:px-6 pb-20 scroll-mt-20">
+        <div className={`${card} p-2 sm:p-3`}>
+          <div className="relative w-full overflow-hidden rounded-xl bg-black" style={{ aspectRatio: '16 / 9' }}>
+            <iframe
+              src={DEMO_EMBED}
+              title="Vela product demo"
+              className="absolute inset-0 w-full h-full border-0"
+              allow="autoplay; fullscreen"
+              allowFullScreen
+              loading="lazy"
+            />
           </div>
         </div>
-      </nav>
+        <p className={`text-sm mt-3 text-center ${muted}`}>
+          Video not loading? <a href={DEMO_LINK} target="_blank" rel="noopener noreferrer" className="text-[#3D8EFF] underline">Open the demo in a new tab</a>.
+        </p>
+      </section>
 
-      {/* Hero Section */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
-        <div className="max-w-7xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-100 text-blue-700 rounded-full text-sm font-medium mb-6">
-            <Sparkles className="size-4" />
-            Analytics Made Simple
-          </div>
-          
-          <h1 className="text-5xl md:text-6xl font-bold text-gray-900 mb-6">
-            Turn Your Data Into Insights
-            <br />
-            <span className="text-blue-600">Without Learning Complex Tools</span>
-          </h1>
-          
-          <p className="text-xl text-gray-600 mb-8 max-w-3xl mx-auto">
-            Vela lets you analyze your business data by simply asking questions in plain English. 
-            No spreadsheets, no formulas, no technical expertise required.
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
-            <button
-              onClick={onGetStarted}
-              className="px-8 py-4 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors font-medium text-lg flex items-center justify-center gap-2"
-            >
-              Start Free Trial
-              <ArrowRight className="size-5" />
-            </button>
-            <button className="px-8 py-4 bg-white border-2 border-gray-300 text-gray-900 rounded-xl hover:border-gray-400 transition-colors font-medium text-lg">
-              Watch Demo
-            </button>
-          </div>
-
-          <div className="relative max-w-5xl mx-auto">
-            <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 p-8">
-              <div className="aspect-video bg-gradient-to-br from-blue-100 to-purple-100 rounded-xl flex items-center justify-center">
-                <div className="text-center">
-                  <BarChart3 className="size-24 text-blue-600 mx-auto mb-4" />
-                  <p className="text-2xl font-bold text-gray-900">Your Analytics Dashboard</p>
-                  <p className="text-gray-600 mt-2">Beautiful visualizations, instant insights</p>
-                </div>
+      {/* How it works */}
+      <section id="how" className="max-w-6xl mx-auto px-4 sm:px-6 pb-20 scroll-mt-20">
+        <h2 className="text-3xl sm:text-4xl font-semibold mb-10 max-w-3xl" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", textWrap: 'balance' }}>
+          From a surprise in the numbers to a decision, in one place
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {steps.map(({ icon: Icon, tag, title, text }, i) => (
+            <div key={title} className={`${card} p-7 flex flex-col gap-3`}>
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-xl bg-[#3D8EFF]/15 text-[#3D8EFF] flex items-center justify-center"><Icon size={20} aria-hidden /></span>
+                <span className="text-xs font-semibold tracking-[0.1em] uppercase text-[#3D8EFF]">{i + 1} · {tag}</span>
               </div>
+              <h3 className="text-2xl font-semibold" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}>{title}</h3>
+              <p className={muted}>{text}</p>
             </div>
-          </div>
+          ))}
         </div>
       </section>
 
-      {/* Features Grid */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl font-bold text-gray-900 mb-4">Everything You Need to Understand Your Data</h2>
-            <p className="text-xl text-gray-600 max-w-2xl mx-auto">Powerful analytics features that anyone can use, no training required.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {features.map((feature, index) => {
-              const Icon = feature.icon;
-              return (
-                <div key={index} className="p-6 rounded-2xl border-2 border-gray-200 hover:border-blue-300 hover:shadow-lg transition-all">
-                  <div className={`inline-flex p-3 rounded-xl ${getColorClasses(feature.color)} mb-4`}>
-                    <Icon className="size-6" />
-                  </div>
-                  <h3 className="text-xl font-bold text-gray-900 mb-3">{feature.title}</h3>
-                  <p className="text-gray-600">{feature.description}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* How It Works */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gray-50">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl font-bold text-gray-900 mb-4">Get Started in 3 Simple Steps</h2>
-            <p className="text-xl text-gray-600">From data to insights in minutes, not hours.</p>
-          </div>
+      {/* No-code analysis */}
+      <section className="bg-[#0A1626] border-y border-[#16294A]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-20">
+          <h2 className="text-3xl sm:text-4xl font-semibold mb-3 max-w-3xl" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", textWrap: 'balance' }}>
+            Analysis without writing code
+          </h2>
+          <p className={`text-lg mb-10 max-w-2xl ${muted}`}>Everyone on the team can work with the data, not only the person who knows SQL.</p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {howItWorks.map((item, index) => {
-              const Icon = item.icon;
-              return (
-                <div key={index} className="relative">
-                  <div className="bg-white p-8 rounded-2xl border-2 border-gray-200 shadow-sm">
-                    <div className="w-12 h-12 bg-blue-600 text-white rounded-xl flex items-center justify-center text-2xl font-bold mb-6">{item.step}</div>
-                    <Icon className="size-12 text-blue-600 mb-4" />
-                    <h3 className="text-2xl font-bold text-gray-900 mb-3">{item.title}</h3>
-                    <p className="text-gray-600 text-lg">{item.description}</p>
-                  </div>
-                  {index < howItWorks.length - 1 && (
-                    <div className="hidden md:block absolute top-1/2 -right-4 transform -translate-y-1/2">
-                      <ArrowRight className="size-8 text-blue-600" />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Use Cases */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl font-bold text-gray-900 mb-4">Built for Every Team</h2>
-            <p className="text-xl text-gray-600">Whether you're in sales, marketing, or operations, Vela works for you.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {useCases.map((useCase, index) => (
-              <div key={index} className="p-8 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200">
-                <h3 className="text-2xl font-bold text-gray-900 mb-3">{useCase.title}</h3>
-                <p className="text-gray-700 text-lg">{useCase.description}</p>
+            {noCode.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="flex flex-col gap-2">
+                <Icon size={22} className="text-[#3DDCA0]" aria-hidden />
+                <h3 className="text-xl font-semibold text-[#3DDCA0]" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}>{title}</h3>
+                <p className={muted}>{text}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Benefits */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gray-50">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-12">
-            <h2 className="text-4xl font-bold text-gray-900 mb-4">Why Choose Vela?</h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {benefits.map((benefit, index) => (
-              <div key={index} className="flex items-center gap-3 bg-white p-4 rounded-xl border border-gray-200">
-                <CheckCircle className="size-6 text-green-600 flex-shrink-0" />
-                <span className="text-lg text-gray-900">{benefit}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-600 to-indigo-700">
-        <div className="max-w-4xl mx-auto text-center">
-          <h2 className="text-4xl md:text-5xl font-bold text-white mb-6">Ready to Transform Your Data Into Insights?</h2>
-          <p className="text-xl text-blue-100 mb-8">Join thousands of teams who've simplified their analytics with Vela.</p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-8">
-            <button onClick={onGetStarted} className="px-8 py-4 bg-white text-blue-600 rounded-xl hover:bg-gray-100 transition-colors font-medium text-lg flex items-center justify-center gap-2">
-              Start Your Free Trial <ArrowRight className="size-5" />
+      {/* Two audiences */}
+      <section id="audiences" className="max-w-6xl mx-auto px-4 sm:px-6 py-20 scroll-mt-20">
+        <h2 className="text-3xl sm:text-4xl font-semibold mb-10 max-w-3xl" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", textWrap: 'balance' }}>
+          Start alone, grow into the whole organization
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className={`${card} p-8 flex flex-col gap-4`}>
+            <span className="w-10 h-10 rounded-xl bg-[#3DDCA0]/15 text-[#3DDCA0] flex items-center justify-center"><Users size={20} aria-hidden /></span>
+            <h3 className="text-2xl font-semibold" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}>For individuals and small teams</h3>
+            <ul className={`space-y-2 ${muted}`}>
+              <li>Upload a spreadsheet or connect a database and ask your first question in minutes.</li>
+              <li>No SQL, no setup of dashboards before you get an answer.</li>
+              <li>Insights and anomalies surface on their own, so you notice problems early.</li>
+            </ul>
+            <button onClick={onGetStarted} className={`mt-2 self-start inline-flex items-center gap-2 px-5 py-3 rounded-xl font-semibold bg-[#3D8EFF] text-[#07101F] hover:bg-[#5BA0FF] ${focus}`}>
+              Get started <ArrowRight size={16} aria-hidden />
             </button>
           </div>
-          <p className="text-blue-100">No credit card required • Free 14-day trial • Cancel anytime</p>
+          <div className={`${card} p-8 flex flex-col gap-4`}>
+            <span className="w-10 h-10 rounded-xl bg-[#3D8EFF]/15 text-[#3D8EFF] flex items-center justify-center"><ShieldCheck size={20} aria-hidden /></span>
+            <h3 className="text-2xl font-semibold" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}>For organizations</h3>
+            <ul className={`space-y-2 ${muted}`}>
+              <li>Deploy on your own servers with Docker, or run the desktop app.</li>
+              <li>Choose and switch AI providers, including a model you host yourself.</li>
+              <li>SSO, two-factor sign-in, per-table permissions, audit logs and separate workspaces.</li>
+              <li>Personal identifiers masked before any data reaches an AI provider.</li>
+            </ul>
+            <a href="#selfhost" className={`mt-2 self-start inline-flex items-center gap-2 px-5 py-3 rounded-xl font-medium border border-[#28405F] hover:bg-[#07101F] ${focus}`}>
+              See a self-hosted install <ArrowRight size={16} aria-hidden />
+            </a>
+          </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="bg-gray-900 text-gray-400 py-12 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <BarChart3 className="size-6 text-blue-500" />
-                <span className="text-xl font-bold text-white">Vela</span>
+      {/* Self-hosting video */}
+      <section id="selfhost" className="max-w-6xl mx-auto px-4 sm:px-6 pb-20 scroll-mt-20">
+        <div className="flex flex-col gap-3 mb-6 max-w-2xl">
+          <h2 className="text-3xl font-semibold" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", textWrap: 'balance' }}>Self-hosted in three steps</h2>
+          <p className={muted}>Clone, configure, start. A short walkthrough of an on-premise deployment, from prerequisites to a running Vela.</p>
+        </div>
+        <div className={`${card} p-2 sm:p-3 max-w-5xl`}>
+          <video className="w-full rounded-xl bg-black" style={{ aspectRatio: '16 / 9' }} controls preload="metadata" poster="/vela-onprem-poster.jpg" playsInline aria-label="Vela on-premise deployment walkthrough">
+            <source src="/vela-onprem.mp4" type="video/mp4" />
+          </video>
+        </div>
+      </section>
+
+      {/* Trust */}
+      <section id="trust" className="bg-[#0A1626] border-y border-[#16294A] scroll-mt-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-20">
+          <h2 className="text-3xl sm:text-4xl font-semibold mb-3 max-w-3xl" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", textWrap: 'balance' }}>
+            Your data, your AI provider, your rules
+          </h2>
+          <p className={`text-lg mb-10 max-w-2xl ${muted}`}>Built for teams that have to answer questions from security and procurement.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {trust.map(({ icon: Icon, title, text }) => (
+              <div key={title} className={`${card} p-6 flex flex-col gap-3`}>
+                <Icon size={22} className="text-[#3D8EFF]" aria-hidden />
+                <h3 className="text-lg font-semibold" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}>{title}</h3>
+                <p className={`text-sm ${muted}`}>{text}</p>
               </div>
-              <p className="text-sm">Making analytics accessible to everyone, everywhere.</p>
-            </div>
-            <div>
-              <h4 className="font-bold text-white mb-4">Product</h4>
-              <ul className="space-y-2 text-sm">
-                {['Features', 'Pricing', 'Demo', 'Updates'].map(l => <li key={l}><a href="#" className="hover:text-white transition-colors">{l}</a></li>)}
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-bold text-white mb-4">Company</h4>
-              <ul className="space-y-2 text-sm">
-                {['About Us', 'Careers', 'Blog', 'Contact'].map(l => <li key={l}><a href="#" className="hover:text-white transition-colors">{l}</a></li>)}
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-bold text-white mb-4">Legal</h4>
-              <ul className="space-y-2 text-sm">
-                {['Privacy Policy', 'Terms of Service', 'Security'].map(l => <li key={l}><a href="#" className="hover:text-white transition-colors">{l}</a></li>)}
-              </ul>
-            </div>
+            ))}
           </div>
-          <div className="border-t border-gray-800 pt-8 text-sm text-center">
-            <p>© 2026 Vela. All rights reserved.</p>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section id="faq" className="max-w-6xl mx-auto px-4 sm:px-6 py-20 scroll-mt-20">
+        <h2 className="text-3xl font-semibold mb-8" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}>Questions</h2>
+        <div className="max-w-3xl divide-y divide-[#1B3050] border-y border-[#1B3050]">
+          {faqs.map(({ q, a }) => (
+            <details key={q} className="group py-4">
+              <summary className={`cursor-pointer list-none flex items-center justify-between gap-4 font-medium rounded ${focus}`}>
+                {q}<span className="text-[#3D8EFF] group-open:rotate-45 transition-transform text-xl leading-none" aria-hidden>+</span>
+              </summary>
+              <p className={`mt-3 ${muted}`}>{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* Closing CTA */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-20">
+        <div className={`${card} px-6 sm:px-10 py-12 flex flex-col gap-4 items-start`}>
+          <Database size={24} className="text-[#3DDCA0]" aria-hidden />
+          <h2 className="text-3xl font-semibold max-w-2xl" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", textWrap: 'balance' }}>See Vela on your own data</h2>
+          <p className={`text-lg max-w-xl ${muted}`}>Connect a database or import a file and ask your first question.</p>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={onGetStarted} className={`inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-semibold bg-[#3D8EFF] text-[#07101F] hover:bg-[#5BA0FF] ${focus}`}>
+              Get started <ArrowRight size={18} aria-hidden />
+            </button>
+            <a href="#demo" className={`inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-medium border border-[#28405F] hover:bg-[#07101F] ${focus}`}>
+              <PlayCircle size={18} aria-hidden /> Watch the demo
+            </a>
           </div>
+        </div>
+      </section>
+
+      <footer className="border-t border-[#16294A]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-wrap items-center justify-between gap-3 text-sm text-[#8CA0B8]">
+          <span className="font-semibold text-[#DCE8F4] tracking-wide">VELA</span>
+          <span>© 2026 Vela. All rights reserved.</span>
         </div>
       </footer>
     </div>
