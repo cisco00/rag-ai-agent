@@ -73,9 +73,10 @@ export function ExportModal({ message, onClose }: ExportModalProps) {
         // PDF / PPTX — existing flow
         const endpoint = exportFormat === 'pdf' ? '/export/pdf' : '/export/pptx';
         const blob = await api.postBlob(endpoint, {
-          query: message.content || 'report',
-          visual_type: message.visualization?.type || 'table',
-          visual_data: message.visualization?.data || {},
+          query: message.originalQuery || message.content || 'report',
+          response: message.content || '',
+          status: 'success',
+          visualization: message.visualization ?? null,
         });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

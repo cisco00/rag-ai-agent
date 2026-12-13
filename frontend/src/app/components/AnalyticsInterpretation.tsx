@@ -112,7 +112,7 @@ const SECTIONS: Array<{
   { key: 'key_findings',      title: 'Key Findings',            icon: Lightbulb,    color: 'text-amber-600 dark:text-amber-400', isList: true },
   { key: 'implications',      title: 'Business Implications',   icon: AlertTriangle,color: 'text-orange-600 dark:text-orange-400' },
   { key: 'recommendations',   title: 'Recommendations',         icon: CheckCircle2, color: 'text-emerald-600 dark:text-emerald-400', isList: true },
-  { key: 'limitations',       title: 'Limitations & Confidence',icon: Info,         color: 'text-slate-500 dark:text-slate-400' },
+  { key: 'limitations',       title: 'Limitations & Confidence',icon: Info,         color: 'text-slate-500 ' },
 ];
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -217,9 +217,9 @@ export function AnalyticsInterpretation({
           <div className="size-7 rounded-lg bg-purple-600 flex items-center justify-center">
             <Sparkles className="size-4 text-white" />
           </div>
-          <span className="font-semibold text-slate-800 dark:text-white text-sm">{label}</span>
+          <span className="font-semibold text-slate-800 text-sm">{label}</span>
           {data && (
-            <span className="text-xs text-slate-400 dark:text-slate-500">
+            <span className="text-xs text-slate-400 ">
               · {data.org_name}
               {data.industry && data.industry !== 'unknown industry' ? ` · ${data.industry}` : ''}
             </span>
@@ -231,7 +231,7 @@ export function AnalyticsInterpretation({
               <button
                 onClick={handleCopy}
                 title="Copy interpretation"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
               >
                 {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
               </button>
@@ -239,7 +239,7 @@ export function AnalyticsInterpretation({
                 onClick={fetchInterpretation}
                 disabled={loading}
                 title="Regenerate"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
               >
                 <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -257,7 +257,7 @@ export function AnalyticsInterpretation({
           {data && (
             <button
               onClick={() => setOpen(v => !v)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition-colors"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
             >
               {open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
             </button>
@@ -270,7 +270,7 @@ export function AnalyticsInterpretation({
 
       {/* Loading state */}
       {loading && (
-        <div className="px-5 pb-5 flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+        <div className="px-5 pb-5 flex items-center gap-3 text-sm text-slate-500 ">
           <Loader2 className="size-5 animate-spin text-purple-500" />
           Generating context-aware interpretation…
         </div>
@@ -287,7 +287,7 @@ export function AnalyticsInterpretation({
 
       {/* Empty state — no results yet */}
       {!hasResults && !loading && !data && (
-        <div className="px-5 pb-5 text-xs text-slate-400 dark:text-slate-500">
+        <div className="px-5 pb-5 text-xs text-slate-400 ">
           Run the analysis to generate an AI interpretation.
         </div>
       )}
@@ -305,27 +305,27 @@ export function AnalyticsInterpretation({
               return (
                 <div
                   key={s.key}
-                  className={`bg-white dark:bg-slate-800 rounded-xl border border-slate-100 dark:border-slate-700 p-4 ${
+                  className={`bg-white rounded-xl border border-slate-100 p-4 ${
                     s.key === 'executive_summary' ? 'md:col-span-2' : ''
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-2">
                     <Icon className={`size-4 ${s.color} shrink-0`} />
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500 ">
                       {s.title}
                     </span>
                   </div>
                   {s.isList && Array.isArray(val) ? (
                     <ul className="space-y-1.5">
                       {(val as string[]).map((item, i) => (
-                        <li key={i} className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
+                        <li key={i} className="flex items-start gap-2 text-sm text-slate-700 ">
                           <span className={`mt-1.5 size-1.5 rounded-full shrink-0 ${s.color.split(' ')[0].replace('text-', 'bg-')}`} />
                           {item}
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <p className="text-sm text-slate-700 leading-relaxed">
                       {Array.isArray(val) ? val.join(' ') : val}
                     </p>
                   )}
@@ -335,10 +335,10 @@ export function AnalyticsInterpretation({
           </div>
 
           {/* Follow-up Q&A */}
-          <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-100 dark:border-slate-700 p-4">
+          <div className="bg-white rounded-xl border border-slate-100 p-4">
             <div className="flex items-center gap-2 mb-3">
               <MessageSquare className="size-4 text-indigo-500" />
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 ">
                 Ask a follow-up question
               </span>
             </div>
@@ -375,7 +375,7 @@ export function AnalyticsInterpretation({
                       className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
                         msg.role === 'user'
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-50 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-100 dark:border-slate-600'
+                          : 'bg-slate-50 text-slate-700 border border-slate-100 '
                       }`}
                     >
                       {msg.text}
@@ -387,7 +387,7 @@ export function AnalyticsInterpretation({
                     <div className="size-6 rounded-full bg-purple-600 flex items-center justify-center shrink-0">
                       <Sparkles className="size-3 text-white" />
                     </div>
-                    <div className="bg-slate-50 dark:bg-slate-700 rounded-xl px-3.5 py-2.5 flex items-center gap-1.5">
+                    <div className="bg-slate-50 rounded-xl px-3.5 py-2.5 flex items-center gap-1.5">
                       <Loader2 className="size-3.5 animate-spin text-purple-500" />
                       <span className="text-sm text-slate-400">Thinking…</span>
                     </div>
@@ -405,7 +405,7 @@ export function AnalyticsInterpretation({
                 onChange={e => setFollowInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') handleFollowUp(); }}
                 placeholder="Ask about these results…"
-                className="flex-1 text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                className="flex-1 text-sm px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-400"
               />
               <button
                 onClick={handleFollowUp}

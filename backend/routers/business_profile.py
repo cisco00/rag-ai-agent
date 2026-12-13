@@ -82,6 +82,17 @@ class ProfileUpsert(BaseModel):
     team_size:        Optional[str] = None
     region:           Optional[str] = None
     custom_context:   Optional[str] = None
+    # Company details — printed at the top of exported PDF / PPTX reports
+    company_name:        Optional[str] = None
+    address:             Optional[str] = None
+    city:                Optional[str] = None
+    postal_code:         Optional[str] = None
+    country:             Optional[str] = None
+    phone:               Optional[str] = None
+    contact_email:       Optional[str] = None
+    website:             Optional[str] = None
+    registration_number: Optional[str] = None
+    report_footer:       Optional[str] = None
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

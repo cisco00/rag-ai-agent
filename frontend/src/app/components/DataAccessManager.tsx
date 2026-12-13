@@ -86,7 +86,7 @@ function RequestCard({
   const colCount = Object.values(req.columns).flat().length;
 
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -95,12 +95,12 @@ function RequestCard({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-semibold text-slate-900 dark:text-white text-sm">
+                <span className="font-semibold text-slate-900 text-sm">
                   {req.requester_name || req.requester_email || 'Unknown user'}
                 </span>
                 <StatusBadge status={req.status} />
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
+              <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
                 <Calendar className="size-3 shrink-0" />
                 {new Date(req.created_at).toLocaleString()}
               </p>
@@ -112,29 +112,29 @@ function RequestCard({
         {/* Meta row */}
         <div className="mt-3 flex flex-wrap gap-2">
           {req.database_name && (
-            <span className="inline-flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-700 rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1 text-xs bg-slate-100 rounded-lg px-2.5 py-1 text-slate-600 ">
               <Database className="size-3" />
               {req.database_name}
             </span>
           )}
-          <span className="inline-flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-700 rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1 text-xs bg-slate-100 rounded-lg px-2.5 py-1 text-slate-600 ">
             <Table2 className="size-3" />
             {tableCount} table{tableCount !== 1 ? 's' : ''}
             {colCount > 0 ? `, ${colCount} col${colCount !== 1 ? 's' : ''}` : ''}
           </span>
           {req.estimated_rows != null && (
-            <span className="text-xs bg-slate-100 dark:bg-slate-700 rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-300">
+            <span className="text-xs bg-slate-100 rounded-lg px-2.5 py-1 text-slate-600 ">
               ~{req.estimated_rows.toLocaleString()} rows
             </span>
           )}
-          <span className="text-xs bg-slate-100 dark:bg-slate-700 rounded-lg px-2.5 py-1 text-slate-600 dark:text-slate-300 capitalize">
+          <span className="text-xs bg-slate-100 rounded-lg px-2.5 py-1 text-slate-600 capitalize">
             {req.access_type}
           </span>
         </div>
 
         {/* Purpose */}
         {req.purpose && (
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 italic truncate">
+          <p className="mt-2 text-xs text-slate-500 italic truncate">
             "{req.purpose}"
           </p>
         )}
@@ -195,7 +195,7 @@ function RequestCard({
         )}
         <button
           onClick={() => onDelete(req.id)}
-          className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 hover:border-red-300 transition-colors"
+          className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-red-500 hover:border-red-300 transition-colors"
           title="Delete"
         >
           <Trash2 className="size-3.5" />
@@ -276,14 +276,14 @@ export function DataAccessManager() {
             <ShieldCheck className="size-5 text-white" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white">Data Access Requests</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Review and manage data access permissions</p>
+            <h1 className="text-xl font-bold text-slate-900 ">Data Access Requests</h1>
+            <p className="text-sm text-slate-500 ">Review and manage data access permissions</p>
           </div>
         </div>
         <button
           onClick={load}
           disabled={loading}
-          className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+          className="p-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors"
           title="Refresh"
         >
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
@@ -301,29 +301,29 @@ export function DataAccessManager() {
           return (
             <div key={s.label} className={`rounded-xl p-4 ${s.bg} border border-transparent`}>
               <Icon className={`size-5 mb-2 ${s.color}`} />
-              <p className="text-2xl font-bold text-slate-900 dark:text-white">{s.count}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{s.label}</p>
+              <p className="text-2xl font-bold text-slate-900 ">{s.count}</p>
+              <p className="text-xs text-slate-500 ">{s.label}</p>
             </div>
           );
         })}
       </div>
 
       {/* Filter tabs */}
-      <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+      <div className="flex gap-1 p-1 bg-slate-100 rounded-xl">
         {FILTERS.map(f => (
           <button
             key={f.id}
             onClick={() => setFilter(f.id)}
             className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1.5 ${
               filter === f.id
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700 '
             }`}
           >
             {f.label}
             {f.count > 0 && (
               <span className={`text-xs rounded-full px-1.5 font-bold ${
-                filter === f.id ? 'bg-blue-600 text-white' : 'bg-slate-200 dark:bg-slate-600 text-slate-500 dark:text-slate-400'
+                filter === f.id ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500 '
               }`}>
                 {f.count}
               </span>
@@ -346,7 +346,7 @@ export function DataAccessManager() {
           <Loader2 className="size-8 animate-spin text-blue-500" />
         </div>
       ) : requests.length === 0 ? (
-        <div className="text-center py-16 text-slate-400 dark:text-slate-500">
+        <div className="text-center py-16 text-slate-400 ">
           <ShieldCheck className="size-12 mx-auto mb-3 opacity-30" />
           <p className="font-medium">No {filter !== 'all' ? filter : ''} requests</p>
           <p className="text-sm mt-1">Requests will appear here when analysts submit them.</p>

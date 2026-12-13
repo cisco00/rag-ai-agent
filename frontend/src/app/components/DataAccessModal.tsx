@@ -114,22 +114,22 @@ export function DataAccessModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh] border border-slate-200 dark:border-slate-700">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh] border border-slate-200 ">
 
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center justify-between p-5 border-b border-slate-100 ">
           <div className="flex items-center gap-3">
             <div className="size-9 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
               <ShieldCheck className="size-5 text-amber-600 dark:text-amber-400" />
             </div>
             <div>
-              <h2 className="font-bold text-slate-900 dark:text-white text-base">Data Access Request</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Review what data will be accessed</p>
+              <h2 className="font-bold text-slate-900 text-base">Data Access Request</h2>
+              <p className="text-xs text-slate-500 ">Review what data will be accessed</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="size-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="size-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <X className="size-4" />
           </button>
@@ -139,10 +139,10 @@ export function DataAccessModal({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
 
           {/* Database badge */}
-          <div className="flex items-center gap-2 text-sm bg-slate-50 dark:bg-slate-800 rounded-xl p-3">
+          <div className="flex items-center gap-2 text-sm bg-slate-50 rounded-xl p-3">
             <Database className="size-4 text-blue-500 shrink-0" />
-            <span className="text-slate-500 dark:text-slate-400 shrink-0">Database:</span>
-            <span className="font-mono font-semibold text-slate-800 dark:text-white truncate">{databaseName || 'connected database'}</span>
+            <span className="text-slate-500 shrink-0">Database:</span>
+            <span className="font-mono font-semibold text-slate-800 truncate">{databaseName || 'connected database'}</span>
           </div>
 
           {/* Purpose */}
@@ -156,11 +156,11 @@ export function DataAccessModal({
           {/* Table list */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 ">
                 Tables ({tables.length})
               </p>
               {totalRows > 0 && (
-                <span className="text-xs text-slate-400 dark:text-slate-500">
+                <span className="text-xs text-slate-400 ">
                   ~{totalRows.toLocaleString()} rows total
                 </span>
               )}
@@ -176,7 +176,7 @@ export function DataAccessModal({
                     className={`rounded-xl border transition-colors ${
                       isSelected
                         ? 'border-blue-200 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/20'
-                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50'
+                        : 'border-slate-200 bg-slate-50 '
                     }`}
                   >
                     <div className="flex items-center gap-2 p-3">
@@ -189,7 +189,7 @@ export function DataAccessModal({
                           : <Square className="size-4 text-slate-400" />}
                       </button>
                       <Table2 className={`size-4 shrink-0 ${isSelected ? 'text-blue-500' : 'text-slate-400'}`} />
-                      <span className={`flex-1 font-mono text-sm font-semibold truncate ${isSelected ? 'text-slate-800 dark:text-white' : 'text-slate-400 dark:text-slate-500'}`}>
+                      <span className={`flex-1 font-mono text-sm font-semibold truncate ${isSelected ? 'text-slate-800 ' : 'text-slate-400 '}`}>
                         {table.name}
                       </span>
                       {table.estimated_rows != null && (
@@ -200,7 +200,7 @@ export function DataAccessModal({
                       {table.columns.length > 0 && (
                         <button
                           onClick={() => toggleExpand(table.name)}
-                          className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+                          className="shrink-0 text-slate-400 hover:text-slate-600 "
                         >
                           {isExpanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
                         </button>
@@ -212,7 +212,7 @@ export function DataAccessModal({
                           {table.columns.map(col => (
                             <span
                               key={col}
-                              className="text-xs font-mono px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300"
+                              className="text-xs font-mono px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 "
                             >
                               {col}
                             </span>
@@ -244,7 +244,7 @@ export function DataAccessModal({
         </div>
 
         {/* Footer */}
-        <div className="p-5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
+        <div className="p-5 border-t border-slate-100 flex flex-col gap-2">
           <div className="flex gap-2">
             <button
               onClick={handleFetchAll}
@@ -257,7 +257,7 @@ export function DataAccessModal({
             <button
               onClick={handleFetchSelected}
               disabled={submitting || selectedTables.length === 0}
-              className="flex-1 py-2.5 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2"
+              className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2"
             >
               {submitting && !allSelected ? <Loader2 className="size-4 animate-spin" /> : null}
               Fetch selected ({selectedTables.length})
@@ -266,7 +266,7 @@ export function DataAccessModal({
           <button
             onClick={onDecline}
             disabled={submitting}
-            className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium text-sm transition-colors"
+            className="w-full py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium text-sm transition-colors"
           >
             Decline
           </button>

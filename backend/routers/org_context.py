@@ -699,13 +699,25 @@ async def get_shared(report_id: str):
     }
 
 
+def _company_header(org, user) -> dict:
+    """Letterhead details (name, logo, address, contact...) printed before the analysis."""
+    from report_header import build_company_header
+    who = None
+    if isinstance(user, dict):
+        who = user.get("display_name") or user.get("name") or user.get("email")
+    else:
+        who = getattr(user, "display_name", None) or getattr(user, "email", None)
+    return build_company_header(org, prepared_by=who)
+
+
 @router.post("/export/pdf")
 async def export_pdf(request: QueryResponse, org=Depends(get_current_org),
                      user=Depends(require_permission("EXPORT"))):
     """Export analysis result as PDF"""
     try:
         manager = ExportManager()
-        pdf_buffer = manager.generate_pdf(request.query, request.response, request.visualization)
+        pdf_buffer = manager.generate_pdf(request.query, request.response, request.visualization,
+                                          company=_company_header(org, user))
         timestamp = int(time.time())
         filename = f"report_{timestamp}.pdf"
         return StreamingResponse(
@@ -724,7 +736,8 @@ async def export_pptx(request: QueryResponse, org=Depends(get_current_org),
     """Export analysis result as PowerPoint"""
     try:
         manager = ExportManager()
-        pptx_buffer = manager.generate_pptx(request.query, request.response, request.visualization)
+        pptx_buffer = manager.generate_pptx(request.query, request.response, request.visualization,
+                                            company=_company_header(org, user))
         timestamp = int(time.time())
         filename = f"report_{timestamp}.pptx"
         return StreamingResponse(

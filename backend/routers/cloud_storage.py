@@ -185,13 +185,15 @@ async def export_to_cloud(
         elif export_type == "pdf":
             if not body.query or not body.response:
                 raise HTTPException(status_code=400, detail="'query' and 'response' required for PDF export.")
-            buf = _export_manager.generate_pdf(body.query, body.response)
+            from report_header import build_company_header
+            buf = _export_manager.generate_pdf(body.query, body.response, company=build_company_header(org))
             file_bytes = buf.read()
 
         elif export_type == "pptx":
             if not body.query or not body.response:
                 raise HTTPException(status_code=400, detail="'query' and 'response' required for PPTX export.")
-            buf = _export_manager.generate_pptx(body.query, body.response)
+            from report_header import build_company_header
+            buf = _export_manager.generate_pptx(body.query, body.response, company=build_company_header(org))
             file_bytes = buf.read()
 
     except HTTPException:
