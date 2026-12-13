@@ -13,10 +13,23 @@ import { EmbedView } from './components/EmbedView';
 import { SharedDashboard } from './components/SharedDashboard';
 
 // ── Lazy-loaded feature views ─────────────────────────────────────────────────
+// After a new deploy, an open tab still points at old hashed chunks that no longer exist.
+// Reload once to pick up the new index.html instead of crashing the app.
+const RELOAD_KEY = 'vela_chunk_reload';
+function loadWithReload<M>(loader: () => Promise<M>): Promise<M> {
+  return loader().catch((err) => {
+    let already = false;
+    try { already = sessionStorage.getItem(RELOAD_KEY) === '1'; sessionStorage.setItem(RELOAD_KEY, '1'); } catch { /* ignore */ }
+    if (!already) { window.location.reload(); return new Promise<M>(() => {}); }
+    throw err;
+  });
+}
+try { window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem(RELOAD_KEY), 5000)); } catch { /* ignore */ }
+
 const lazy_ = <T extends React.ComponentType<any>>(
   loader: () => Promise<{ [k: string]: T }>
 , name: string) =>
-  lazy(() => loader().then(m => ({ default: m[name] as T })));
+  lazy(() => loadWithReload(loader).then(m => ({ default: m[name] as T })));
 
 const Dashboard           = lazy_(() => import('./components/Dashboard'),           'Dashboard');
 const DatabaseConfig      = lazy_(() => import('./components/DatabaseConfig'),      'DatabaseConfig');

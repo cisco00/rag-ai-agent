@@ -40,3 +40,12 @@
       <App />
     </ErrorBoundary>
   );
+
+// Vite fires this when a preloaded chunk 404s after a redeploy; reload once to get fresh assets.
+window.addEventListener('vite:preloadError', () => {
+  try {
+    if (sessionStorage.getItem('vela_chunk_reload') === '1') return;
+    sessionStorage.setItem('vela_chunk_reload', '1');
+  } catch { /* ignore */ }
+  window.location.reload();
+});
