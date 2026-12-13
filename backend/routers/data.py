@@ -514,6 +514,45 @@ Vela Team
         raise HTTPException(status_code=500, detail="Failed to create the database. Please verify your administrative credentials and ensure the database name is unique.")
 
 
+
+def _platform_store_conn(org) -> str:
+    """Platform-managed (per-org) SQLite store. Never touches the org's connected database."""
+    import re as _re
+    safe = _re.sub(r'[^a-zA-Z0-9_]', '', org.api_key)
+    base = "/data" if os.path.isdir("/data") and os.access("/data", os.W_OK) else "."
+    return f"sqlite:///{base}/file_db_{safe}.sqlite"
+
+
+def _resolve_import_target(org, destination: Optional[str]) -> tuple:
+    """
+    Decide where an uploaded file is written. Returns (connection_string, is_platform).
+    Default is the platform store. The org's connected database is written to ONLY when the
+    user explicitly chose destination='connected'.
+    """
+    dest = (destination or "platform").strip().lower()
+    if dest not in ("platform", "connected"):
+        raise HTTPException(status_code=400, detail="destination must be 'platform' or 'connected'.")
+    if dest == "connected":
+        if not org.db_connection_string:
+            raise HTTPException(status_code=400, detail="No connected database is configured. Save the file on the platform instead.")
+        return org.db_connection_string, False
+    conn = _platform_store_conn(org)
+    with FILE_DB_CACHE_LOCK:
+        FILE_DB_CACHE[org.api_key] = conn
+    return conn, True
+
+
+@router.get("/import/destinations")
+async def import_destinations(org=Depends(get_current_org)):
+    """Tell the UI which save destinations exist (the connected DB is opt-in per upload)."""
+    conn = org.db_connection_string or ""
+    return {
+        "platform": True,
+        "connected": bool(conn),
+        "connected_type": conn.split("://")[0] if conn else None,
+        "default": "platform",
+    }
+
 @router.post("/import")
 async def import_file_to_database(
     background_tasks: BackgroundTasks,
@@ -521,6 +560,7 @@ async def import_file_to_database(
     table_name: Optional[str] = Form(None),
     if_exists: str = Form('replace'),
     cleaning_config: Optional[str] = Form(None),
+    destination: str = Form('platform'),
     org=Depends(get_current_org),
     user=Depends(require_permission("WRITE_DATA"))
 ):
@@ -536,16 +576,8 @@ async def import_file_to_database(
     Returns:
         Import status with table details
     """
-    # Check if organization has a configured database
-    if not org.db_connection_string:
-        # Auto-provision a database for the organization
-        print(f"Auto-provisioning database for org {org.name}")
-        db_path = f"sqlite:///org_{org.api_key[:8]}.db"
-        update_org_db(org.api_key, db_path)
-        # Refresh org object and file cache
-        org.db_connection_string = db_path
-        with FILE_DB_CACHE_LOCK:
-            FILE_DB_CACHE.pop(org.api_key, None)
+    # Save to the platform unless the user explicitly chose their connected database
+    target_conn, is_platform = _resolve_import_target(org, destination)
     
     content = await file.read()
     filename = file.filename
@@ -579,7 +611,7 @@ async def import_file_to_database(
         original_cols = len(df.columns)
         
         # Create database manager with org's connection string
-        db_manager = DatabaseManager(connection_string=org.db_connection_string)
+        db_manager = DatabaseManager(connection_string=target_conn)
         
         # Create file uploader instance
         from file_uploader import FileUploader
@@ -613,10 +645,10 @@ async def import_file_to_database(
             )
 
             if result['success']:
-                invalidate_schema_cache(org.db_connection_string)
+                invalidate_schema_cache(target_conn)
                 final_table = result['table_name']
                 # Kick off AI column description generation in the background
-                _enqueue_column_descriptions(background_tasks, org.id, final_table, org.db_connection_string)
+                _enqueue_column_descriptions(background_tasks, org.id, final_table, target_conn)
                 res_data = {
                     "status": "success",
                     "message": f"File '{filename}' imported successfully",
@@ -626,7 +658,8 @@ async def import_file_to_database(
                     "column_names": result['column_names'],
                     "column_types": result['column_types'],
                     "action": if_exists,
-                    "database": org.db_connection_string.split('://')[0]  # Show DB type
+                    "database": target_conn.split('://')[0],
+                    "destination": "platform" if is_platform else "connected"
                 }
                 if cleaning_report:
                     res_data["cleaning_summary"] = {"actions": cleaning_report}
@@ -660,6 +693,7 @@ async def import_multiple_files(
     table_prefix: Optional[str] = None,
     if_exists: str = 'replace',
     cleaning_config: Optional[str] = Form(None),
+    destination: str = Form('platform'),
     org=Depends(get_current_org),
     user=Depends(require_permission("WRITE_DATA"))
 ):
@@ -677,16 +711,8 @@ async def import_multiple_files(
     Returns:
         Batch import status with results for each file
     """
-    # Check if organization has a configured database
-    if not org.db_connection_string:
-        # Auto-provision a database for the organization
-        print(f"Auto-provisioning database for org {org.name}")
-        db_path = f"sqlite:///org_{org.api_key[:8]}.db"
-        update_org_db(org.api_key, db_path)
-        # Refresh org object and file cache
-        org.db_connection_string = db_path
-        with FILE_DB_CACHE_LOCK:
-            FILE_DB_CACHE.pop(org.api_key, None)
+    # Save to the platform unless the user explicitly chose their connected database
+    target_conn, is_platform = _resolve_import_target(org, destination)
     
     if not files:
         raise HTTPException(status_code=400, detail="No files provided")
@@ -711,6 +737,7 @@ async def import_multiple_files(
         )
     
     results = {
+        "destination": "platform" if is_platform else "connected",
         "status": "success",
         "total_files": len(files),
         "successful": 0,
@@ -723,7 +750,7 @@ async def import_multiple_files(
     
     # Create database manager with org's connection string
     try:
-        db_manager = DatabaseManager(connection_string=org.db_connection_string)
+        db_manager = DatabaseManager(connection_string=target_conn)
     except Exception as e:
         logger.error(f"Failed to initialize database manager for import: {e}")
         raise HTTPException(status_code=500, detail="Failed to connect to the database for import. Please check your organization's database configuration.")
@@ -790,8 +817,8 @@ async def import_multiple_files(
                     )
                     
                     if result['success']:
-                        invalidate_schema_cache(org.db_connection_string)
-                        _enqueue_column_descriptions(background_tasks, org.id, result['table_name'], org.db_connection_string)
+                        invalidate_schema_cache(target_conn)
+                        _enqueue_column_descriptions(background_tasks, org.id, result['table_name'], target_conn)
                         file_result["status"] = "success"
                         file_result["table_name"] = result['table_name']
                         file_result["rows_imported"] = result['rows_imported']
@@ -1065,24 +1092,15 @@ async def import_from_api(background_tasks: BackgroundTasks, request: ApiImportR
         else:
              raise HTTPException(status_code=400, detail="Could not parse API response as tabular data")
              
-        # Save to DB
-        # Create database manager with org's connection string
-        if not org.db_connection_string:
-             # Auto-provision a database for the organization
-             print(f"Auto-provisioning database for org {org.name}")
-             db_path = f"sqlite:///org_{org.api_key[:8]}.db"
-             update_org_db(org.api_key, db_path)
-             # Refresh org object and file cache
-             org.db_connection_string = db_path
-             with FILE_DB_CACHE_LOCK:
-                 FILE_DB_CACHE.pop(org.api_key, None)
-        db_manager = DatabaseManager(connection_string=org.db_connection_string)
+        # Save to the platform unless the user explicitly chose their connected database
+        target_conn, is_platform = _resolve_import_target(org, request.destination)
+        db_manager = DatabaseManager(connection_string=target_conn)
         success = db_manager.load_dataframe(df, request.table_name, if_exists=request.if_exists)
         db_manager.close()
         
         if success:
-            invalidate_schema_cache(org.db_connection_string)
-            _enqueue_column_descriptions(background_tasks, org.id, request.table_name, org.db_connection_string)
+            invalidate_schema_cache(target_conn)
+            _enqueue_column_descriptions(background_tasks, org.id, request.table_name, target_conn)
             # Register DataSource using CRUD function
             source = create_data_source(
                 org_id=org.id,
@@ -1101,6 +1119,7 @@ async def import_from_api(background_tasks: BackgroundTasks, request: ApiImportR
             return {
                 "status": "success", 
                 "message": f"Imported {len(df)} rows to table '{request.table_name}'",
+                "destination": "platform" if is_platform else "connected",
                 "source_id": source.id if source else None
             }
         else:
@@ -1384,20 +1403,15 @@ async def clean_and_import_api(request: ApiCleanImportRequest, org=Depends(get_c
                 "cleaning_report": cleaning_report
             }
 
-        # Save to DB
-        if not org.db_connection_string:
-            db_path = f"sqlite:///org_{org.api_key[:8]}.db"
-            update_org_db(org.api_key, db_path)
-            org.db_connection_string = db_path
-            with FILE_DB_CACHE_LOCK:
-                FILE_DB_CACHE.pop(org.api_key, None)
+        # Save to the platform unless the user explicitly chose their connected database
+        target_conn, is_platform = _resolve_import_target(org, request.destination)
 
-        db_manager = DatabaseManager(connection_string=org.db_connection_string)
+        db_manager = DatabaseManager(connection_string=target_conn)
         success = db_manager.load_dataframe(df, request.table_name, if_exists=request.if_exists)
         db_manager.close()
 
         if success:
-            invalidate_schema_cache(org.db_connection_string)
+            invalidate_schema_cache(target_conn)
             source = create_data_source(
                 org_id=org.id,
                 name=f"API: {request.url}",
@@ -1413,6 +1427,7 @@ async def clean_and_import_api(request: ApiCleanImportRequest, org=Depends(get_c
             return {
                 "status": "success",
                 "message": f"Imported {len(df)} rows to table '{request.table_name}'",
+                "destination": "platform" if is_platform else "connected",
                 "rows": len(df),
                 "source_id": source.id if source else None,
                 "cleaning_report": cleaning_report

@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useCallback } from 'react';
-import { Upload, FileText, CheckCircle, AlertCircle, X, FileSpreadsheet, Search, ChevronRight, Server, Lightbulb, RotateCw, Loader2, Clock, Eye, Sparkles, Trash2, Settings2, ChevronDown, Plus, SlidersHorizontal } from 'lucide-react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { Upload, FileText, CheckCircle, AlertCircle, X, FileSpreadsheet, Search, ChevronRight, Server, Lightbulb, RotateCw, Loader2, Clock, Eye, Sparkles, Trash2, Settings2, ChevronDown, Plus, SlidersHorizontal, Database, ShieldCheck } from 'lucide-react';
 import { api } from '../../lib/api';
 
 interface FileImportProps {
@@ -28,6 +28,14 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [importMode, setImportMode] = useState<'single' | 'batch'>('single');
   const [ifExists, setIfExists] = useState('replace');
+  // Where uploads are saved. The connected database is opt-in: needs choosing it AND confirming.
+  const [destChoice, setDestChoice] = useState<'platform' | 'connected'>('platform');
+  const [connectedConsent, setConnectedConsent] = useState(false);
+  const [destInfo, setDestInfo] = useState<{ connected: boolean; connected_type: string | null }>({ connected: false, connected_type: null });
+  const destination: 'platform' | 'connected' = destChoice === 'connected' && connectedConsent ? 'connected' : 'platform';
+  useEffect(() => {
+    api.get<any>('/import/destinations').then(d => setDestInfo({ connected: !!d?.connected, connected_type: d?.connected_type ?? null })).catch(() => {});
+  }, []);
   const [importedFiles, setImportedFiles] = useState<ImportedFile[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [fileAnalysis, setFileAnalysis] = useState<FileAnalysis | null>(null);
@@ -122,6 +130,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         const formData = new FormData();
         formData.append('file', files[0]);
         formData.append('if_exists', ifExists);
+        formData.append('destination', destination);
 
         // Append cleaning config if any rule is active
         const cleaning_config: any = {
@@ -145,6 +154,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
           status: 'success',
           rows: res.rows_imported,
           tableName: res.table_name,
+          message: res.destination === 'connected' ? 'Saved to your connected database' : 'Saved on the Vela platform',
         }]);
         // Notify parent that a DB might have been auto-provisioned
         onConfigured();
@@ -152,6 +162,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         const formData = new FormData();
         files.forEach(f => formData.append('files', f));
         formData.append('if_exists', ifExists);
+        formData.append('destination', destination);
 
         // Append cleaning config
         const cleaning_config: any = {
@@ -197,7 +208,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
     } finally {
       setIsUploading(false);
     }
-  }, [importMode, ifExists, autoDropNullRows, autoDropNullCols, autoDropDuplicates, typeConversions, formattingRules, validationRules, excludeColumns, rowFilters, onConfigured, fetchSuggestions]);
+  }, [importMode, ifExists, destination, autoDropNullRows, autoDropNullCols, autoDropDuplicates, typeConversions, formattingRules, validationRules, excludeColumns, rowFilters, onConfigured, fetchSuggestions]);
 
   const analyzeAndPreviewFiles = useCallback(async (files: File[]) => {
     if (files.length === 0) return;
@@ -273,6 +284,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         method: apiMethod,
         table_name: apiTargetTable,
         if_exists: ifExists,
+        destination,
         refresh_interval: apiRefreshInterval,
         headers: {} // Can add UI for headers later
       });
@@ -329,6 +341,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         method: apiMethod,
         table_name: apiTargetTable,
         if_exists: ifExists,
+        destination,
         refresh_interval: apiRefreshInterval,
         headers: {},
         cleaning_config,
@@ -375,6 +388,33 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         <div className="lg:col-span-1 space-y-6">
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h3 className="font-bold text-gray-900 mb-4">Import Options</h3>
+
+            {/* Where to save */}
+            <div className="mb-5">
+              <label className="block text-sm font-medium text-gray-900 mb-2">Save to</label>
+              <div className="space-y-2">
+                <label className={`flex items-start gap-2 p-3 rounded-lg border cursor-pointer ${destChoice === 'platform' ? 'border-blue-500 bg-blue-500/10' : 'border-gray-300'}`}>
+                  <input type="radio" name="dest" className="mt-1" checked={destChoice === 'platform'} onChange={() => setDestChoice('platform')} />
+                  <span className="text-sm">
+                    <span className="flex items-center gap-1.5 font-medium text-gray-900"><ShieldCheck className="size-4" /> Vela platform (recommended)</span>
+                    <span className="block text-xs text-gray-700 mt-0.5">Stored privately in your Vela workspace. Your own database is not touched.</span>
+                  </span>
+                </label>
+                <label className={`flex items-start gap-2 p-3 rounded-lg border ${destInfo.connected ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'} ${destChoice === 'connected' ? 'border-amber-500 bg-amber-500/10' : 'border-gray-300'}`}>
+                  <input type="radio" name="dest" className="mt-1" disabled={!destInfo.connected} checked={destChoice === 'connected'} onChange={() => setDestChoice('connected')} />
+                  <span className="text-sm">
+                    <span className="flex items-center gap-1.5 font-medium text-gray-900"><Database className="size-4" /> My connected database{destInfo.connected_type ? ` (${destInfo.connected_type})` : ''}</span>
+                    <span className="block text-xs text-gray-700 mt-0.5">{destInfo.connected ? 'Creates or changes tables in your own database.' : 'No database connected yet.'}</span>
+                  </span>
+                </label>
+                {destChoice === 'connected' && (
+                  <label className="flex items-start gap-2 text-xs text-gray-800 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 cursor-pointer">
+                    <input type="checkbox" className="mt-0.5" checked={connectedConsent} onChange={e => setConnectedConsent(e.target.checked)} />
+                    <span>I allow Vela to write this file's data into my connected database. {!connectedConsent && <strong>Until you tick this, files are saved on the platform instead.</strong>}</span>
+                  </label>
+                )}
+              </div>
+            </div>
 
             {/* If Exists Strategy */}
             <div>

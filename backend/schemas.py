@@ -114,6 +114,7 @@ class ApiImportRequest(BaseModel):
     params: Optional[Dict[str, str]] = None
     table_name: str
     if_exists: str = "replace"
+    destination: str = "platform"  # "platform" (default) or "connected" (explicit opt-in)
     refresh_interval: Optional[int] = None # in minutes
 
 class ApiPreviewRequest(BaseModel):
@@ -145,6 +146,7 @@ class ApiCleanImportRequest(BaseModel):
     params: Optional[Dict[str, str]] = None
     table_name: str
     if_exists: str = "replace"
+    destination: str = "platform"
     refresh_interval: Optional[int] = None
     cleaning_config: Optional[CleaningConfig] = None
 
