@@ -10,7 +10,7 @@ SRC = (pathlib.Path(__file__).resolve().parent.parent / "routers" / "data.py").r
 
 def _load_helpers():
     tree = ast.parse(SRC)
-    names = {"_platform_store_conn", "_resolve_import_target"}
+    names = {"_resolve_import_target"}
     body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
     import os, threading
     from typing import Optional
@@ -19,6 +19,10 @@ def _load_helpers():
           "FILE_DB_CACHE": {}, "FILE_DB_CACHE_LOCK": threading.Lock()}
     exec(compile(ast.Module(body=body, type_ignores=[]), "data_helpers", "exec"), ns)
     return ns
+
+
+def _consent_ns():
+    return _load_helpers()
 
 
 def _org(conn="postgresql://u:p@host/db"):
@@ -36,10 +40,13 @@ def test_default_is_platform_and_never_returns_connected_db():
 
 def test_connected_requires_explicit_choice_and_a_configured_db():
     ns = _load_helpers()
-    conn, is_platform = ns["_resolve_import_target"](_org(), "connected")
+    with pytest.raises(Exception) as e:           # chosen but no consent -> refused
+        ns["_resolve_import_target"](_org(), "connected")
+    assert e.value.status_code == 403
+    conn, is_platform = ns["_resolve_import_target"](_org(), "connected", True)
     assert conn == "postgresql://u:p@host/db" and not is_platform
     with pytest.raises(Exception) as e:
-        ns["_resolve_import_target"](_org(conn=None), "connected")
+        ns["_resolve_import_target"](_org(conn=None), "connected", True)
     assert e.value.status_code == 400
 
 
@@ -57,3 +64,10 @@ def test_all_write_endpoints_resolve_target_and_never_write_org_db_directly():
         body = SRC[start:nxt]
         assert "_resolve_import_target(" in body, fn
         assert "DatabaseManager(connection_string=org.db_connection_string)" not in body, fn
+
+
+def test_scheduler_refresh_stays_on_platform_unless_source_is_connected():
+    src = (pathlib.Path(__file__).resolve().parent.parent / "scheduler.py").read_text()
+    assert "details.get('destination') == 'platform'" in src
+    assert "DatabaseManager(connection_string=target_conn)" in src
+    assert "DatabaseManager(connection_string=org.db_connection_string)\n                success = db_manager.load_dataframe(df, source.table_name" not in src

@@ -131,6 +131,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         formData.append('file', files[0]);
         formData.append('if_exists', ifExists);
         formData.append('destination', destination);
+        formData.append('confirm_connected', String(destination === 'connected'));
 
         // Append cleaning config if any rule is active
         const cleaning_config: any = {
@@ -163,6 +164,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         files.forEach(f => formData.append('files', f));
         formData.append('if_exists', ifExists);
         formData.append('destination', destination);
+        formData.append('confirm_connected', String(destination === 'connected'));
 
         // Append cleaning config
         const cleaning_config: any = {
@@ -285,6 +287,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         table_name: apiTargetTable,
         if_exists: ifExists,
         destination,
+        confirm_connected: destination === 'connected',
         refresh_interval: apiRefreshInterval,
         headers: {} // Can add UI for headers later
       });
@@ -342,6 +345,7 @@ export function FileImport({ onConfigured, onQueryClick }: FileImportProps) {
         table_name: apiTargetTable,
         if_exists: ifExists,
         destination,
+        confirm_connected: destination === 'connected',
         refresh_interval: apiRefreshInterval,
         headers: {},
         cleaning_config,

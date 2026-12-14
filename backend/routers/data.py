@@ -515,28 +515,23 @@ Vela Team
 
 
 
-def _platform_store_conn(org) -> str:
-    """Platform-managed (per-org) SQLite store. Never touches the org's connected database."""
-    import re as _re
-    safe = _re.sub(r'[^a-zA-Z0-9_]', '', org.api_key)
-    base = "/data" if os.path.isdir("/data") and os.access("/data", os.W_OK) else "."
-    return f"sqlite:///{base}/file_db_{safe}.sqlite"
-
-
-def _resolve_import_target(org, destination: Optional[str]) -> tuple:
+def _resolve_import_target(org, destination: Optional[str], consent: bool = False) -> tuple:
     """
     Decide where an uploaded file is written. Returns (connection_string, is_platform).
     Default is the platform store. The org's connected database is written to ONLY when the
-    user explicitly chose destination='connected'.
+    user explicitly chose destination='connected' AND gave consent (confirm_connected=true).
     """
+    from platform_store import platform_store_conn
     dest = (destination or "platform").strip().lower()
     if dest not in ("platform", "connected"):
         raise HTTPException(status_code=400, detail="destination must be 'platform' or 'connected'.")
     if dest == "connected":
         if not org.db_connection_string:
             raise HTTPException(status_code=400, detail="No connected database is configured. Save the file on the platform instead.")
+        if not consent:
+            raise HTTPException(status_code=403, detail="Permission required: confirm that Vela may write this data to your connected database, or save it on the platform.")
         return org.db_connection_string, False
-    conn = _platform_store_conn(org)
+    conn = platform_store_conn(org.api_key)
     with FILE_DB_CACHE_LOCK:
         FILE_DB_CACHE[org.api_key] = conn
     return conn, True
@@ -561,6 +556,7 @@ async def import_file_to_database(
     if_exists: str = Form('replace'),
     cleaning_config: Optional[str] = Form(None),
     destination: str = Form('platform'),
+    confirm_connected: bool = Form(False),
     org=Depends(get_current_org),
     user=Depends(require_permission("WRITE_DATA"))
 ):
@@ -577,7 +573,7 @@ async def import_file_to_database(
         Import status with table details
     """
     # Save to the platform unless the user explicitly chose their connected database
-    target_conn, is_platform = _resolve_import_target(org, destination)
+    target_conn, is_platform = _resolve_import_target(org, destination, confirm_connected)
     
     content = await file.read()
     filename = file.filename
@@ -694,6 +690,7 @@ async def import_multiple_files(
     if_exists: str = 'replace',
     cleaning_config: Optional[str] = Form(None),
     destination: str = Form('platform'),
+    confirm_connected: bool = Form(False),
     org=Depends(get_current_org),
     user=Depends(require_permission("WRITE_DATA"))
 ):
@@ -712,7 +709,7 @@ async def import_multiple_files(
         Batch import status with results for each file
     """
     # Save to the platform unless the user explicitly chose their connected database
-    target_conn, is_platform = _resolve_import_target(org, destination)
+    target_conn, is_platform = _resolve_import_target(org, destination, confirm_connected)
     
     if not files:
         raise HTTPException(status_code=400, detail="No files provided")
@@ -1093,7 +1090,7 @@ async def import_from_api(background_tasks: BackgroundTasks, request: ApiImportR
              raise HTTPException(status_code=400, detail="Could not parse API response as tabular data")
              
         # Save to the platform unless the user explicitly chose their connected database
-        target_conn, is_platform = _resolve_import_target(org, request.destination)
+        target_conn, is_platform = _resolve_import_target(org, request.destination, request.confirm_connected)
         db_manager = DatabaseManager(connection_string=target_conn)
         success = db_manager.load_dataframe(df, request.table_name, if_exists=request.if_exists)
         db_manager.close()
@@ -1110,7 +1107,8 @@ async def import_from_api(background_tasks: BackgroundTasks, request: ApiImportR
                     "url": request.url, 
                     "method": request.method,
                     "headers": request.headers,
-                    "params": request.params
+                    "params": request.params,
+                    "destination": "platform" if is_platform else "connected"
                 },
                 table_name=request.table_name,
                 refresh_interval=request.refresh_interval
@@ -1404,7 +1402,7 @@ async def clean_and_import_api(request: ApiCleanImportRequest, org=Depends(get_c
             }
 
         # Save to the platform unless the user explicitly chose their connected database
-        target_conn, is_platform = _resolve_import_target(org, request.destination)
+        target_conn, is_platform = _resolve_import_target(org, request.destination, request.confirm_connected)
 
         db_manager = DatabaseManager(connection_string=target_conn)
         success = db_manager.load_dataframe(df, request.table_name, if_exists=request.if_exists)
@@ -1419,7 +1417,8 @@ async def clean_and_import_api(request: ApiCleanImportRequest, org=Depends(get_c
                 connection_details={
                     "url": request.url,
                     "method": request.method,
-                    "cleaned": True
+                    "cleaned": True,
+                    "destination": "platform" if is_platform else "connected"
                 },
                 table_name=request.table_name,
                 refresh_interval=request.refresh_interval

@@ -44,11 +44,21 @@ def execute_data_source_sync(source_id: int):
                 return
             
             org = db.query(Organization).filter(Organization.id == source.org_id).first()
-            if not org or not org.db_connection_string:
-                logger.error(f"Organization or DB connection missing for DataSource {source_id}")
+            if not org:
+                logger.error(f"Organization missing for DataSource {source_id}")
                 return
             
             details = json.loads(source.connection_details)
+            # Refreshes go where the user originally agreed to put the data. Anything not
+            # explicitly saved to the connected DB stays on the platform store.
+            if details.get('destination') == 'platform':
+                from platform_store import platform_store_conn
+                target_conn = platform_store_conn(org.api_key)
+            else:
+                target_conn = org.db_connection_string
+            if not target_conn:
+                logger.error(f"No database to refresh DataSource {source_id} into")
+                return
             
             if source.source_type == 'api':
                 url = details.get('url')
@@ -79,7 +89,7 @@ def execute_data_source_sync(source_id: int):
                      return
 
                 # Update database
-                db_manager = DatabaseManager(connection_string=org.db_connection_string)
+                db_manager = DatabaseManager(connection_string=target_conn)
                 success = db_manager.load_dataframe(df, source.table_name, if_exists='replace')
                 db_manager.close()
                 

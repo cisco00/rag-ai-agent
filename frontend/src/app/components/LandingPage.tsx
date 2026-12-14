@@ -53,11 +53,14 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-[#07101F] text-[#DCE8F4]" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+    <div id="top" className="min-h-screen bg-[#07101F] text-[#DCE8F4]" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
       {/* Navigation */}
       <header className="sticky top-0 z-50 border-b border-[#16294A] bg-[#07101F]/90 backdrop-blur">
         <nav className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between" aria-label="Main">
-          <span className="text-xl font-bold tracking-wide">VELA</span>
+          <a href="#top" className={`flex items-center gap-2.5 rounded ${focus}`} aria-label="Vela home">
+            <img src="/vela-logo.svg" alt="" width={36} height={36} className="size-9 rounded-[10px]" />
+            <span className="text-xl font-bold tracking-wide">VELA</span>
+          </a>
           <div className="hidden md:flex items-center gap-7 text-sm">
             <a href="#how" className={`${muted} hover:text-white rounded ${focus}`}>How it works</a>
             <a href="#demo" className={`${muted} hover:text-white rounded ${focus}`}>Demo</a>
@@ -247,7 +250,9 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
 
       <footer className="border-t border-[#16294A]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-wrap items-center justify-between gap-3 text-sm text-[#8CA0B8]">
-          <span className="font-semibold text-[#DCE8F4] tracking-wide">VELA</span>
+          <span className="flex items-center gap-2.5 font-semibold text-[#DCE8F4] tracking-wide">
+            <img src="/vela-logo.svg" alt="" width={28} height={28} className="size-7 rounded-lg" />VELA
+          </span>
           <span>© 2026 Vela. All rights reserved.</span>
         </div>
       </footer>

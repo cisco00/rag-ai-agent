@@ -115,6 +115,7 @@ class ApiImportRequest(BaseModel):
     table_name: str
     if_exists: str = "replace"
     destination: str = "platform"  # "platform" (default) or "connected" (explicit opt-in)
+    confirm_connected: bool = False
     refresh_interval: Optional[int] = None # in minutes
 
 class ApiPreviewRequest(BaseModel):
@@ -147,6 +148,7 @@ class ApiCleanImportRequest(BaseModel):
     table_name: str
     if_exists: str = "replace"
     destination: str = "platform"
+    confirm_connected: bool = False
     refresh_interval: Optional[int] = None
     cleaning_config: Optional[CleaningConfig] = None
 
