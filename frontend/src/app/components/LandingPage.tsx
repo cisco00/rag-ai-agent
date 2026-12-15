@@ -7,9 +7,6 @@ interface LandingPageProps {
   onGetStarted: () => void;
 }
 
-const DEMO_FILE_ID = '1-dZiC1M3Cv8Z0O1lDqg1U3H7AO2qnh1L';
-const DEMO_EMBED = `https://drive.google.com/file/d/${DEMO_FILE_ID}/preview`;
-const DEMO_LINK = `https://drive.google.com/file/d/${DEMO_FILE_ID}/view`;
 
 // Vela palette: bg #07101F, card #0D1B30, border #1B3050, accent #3D8EFF, green #3DDCA0
 const card = 'bg-[#0D1B30] border border-[#1B3050] rounded-2xl';
@@ -96,20 +93,11 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
       {/* Demo */}
       <section id="demo" className="max-w-5xl mx-auto px-4 sm:px-6 pb-20 scroll-mt-20">
         <div className={`${card} p-2 sm:p-3`}>
-          <div className="relative w-full overflow-hidden rounded-xl bg-black" style={{ aspectRatio: '16 / 9' }}>
-            <iframe
-              src={DEMO_EMBED}
-              title="Vela product demo"
-              className="absolute inset-0 w-full h-full border-0"
-              allow="autoplay; fullscreen"
-              allowFullScreen
-              loading="lazy"
-            />
-          </div>
+          <video className="w-full rounded-xl bg-black" style={{ aspectRatio: '16 / 9' }} controls preload="metadata" poster="/vela-demo-poster.jpg" playsInline aria-label="Vela product demo">
+            <source src="/vela-demo.mp4" type="video/mp4" />
+          </video>
         </div>
-        <p className={`text-sm mt-3 text-center ${muted}`}>
-          Video not loading? <a href={DEMO_LINK} target="_blank" rel="noopener noreferrer" className="text-[#3D8EFF] underline">Open the demo in a new tab</a>.
-        </p>
+        <p className={`text-sm mt-3 text-center ${muted}`}>A 1-minute tour with sample data: ask, investigate, forecast, protect, export.</p>
       </section>
 
       {/* How it works */}
