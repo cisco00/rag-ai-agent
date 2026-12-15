@@ -59,6 +59,25 @@ def is_rate_limited(exc: BaseException) -> bool:
                                   "rate limit", "rate_limit", "too many requests"))
 
 
+def is_overloaded(exc: BaseException) -> bool:
+    """True for 500/502/503/504 'overloaded / unavailable / high demand' style errors."""
+    code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    resp = getattr(exc, "response", None)
+    if code is None and resp is not None:
+        code = getattr(resp, "status_code", None)
+    if code in (500, 502, 503, 504, 529):
+        return True
+    msg = f"{type(exc).__name__} {exc}".lower()
+    return any(t in msg for t in ("503", "502", "504", "overloaded", "unavailable",
+                                  "high demand", "internal server error", "bad gateway",
+                                  "gateway timeout", "try again later", "timed out", "timeout"))
+
+
+def is_transient(exc: BaseException) -> bool:
+    """Errors where another model/provider is likely to succeed right now."""
+    return is_rate_limited(exc) or is_overloaded(exc)
+
+
 def _version_key(model_id: str) -> Tuple:
     nums = [float(n) if "." in n else int(n) for n in re.findall(r"\d+(?:\.\d+)?", model_id)]
     return tuple(nums)
@@ -263,11 +282,11 @@ class AdaptiveLLMClient(LLMClient):
             try:
                 return self._call_with_remap(self.inner, self.provider, model, *args, **kwargs)
             except Exception as exc:
-                if not is_rate_limited(exc):
+                if not is_transient(exc):
                     raise
                 _start_cooldown(self.provider, model)
                 last_exc = exc
-                logger.warning("%s/%s is rate limited — trying backup models", self.provider, model)
+                logger.warning("%s/%s is rate limited or overloaded — trying backup models", self.provider, model)
 
         for label, prov, m, client in self._fallback_attempts(model):
             try:
@@ -276,9 +295,9 @@ class AdaptiveLLMClient(LLMClient):
                                label, self.provider, model)
                 return result
             except Exception as exc:
-                if not is_rate_limited(exc) and not is_model_not_found(exc):
+                if not is_transient(exc) and not is_model_not_found(exc):
                     raise
-                if is_rate_limited(exc):
+                if is_transient(exc):
                     _start_cooldown(prov, m)
                 last_exc = exc
                 logger.warning("Backup %s also unavailable: %s", label, str(exc)[:200])

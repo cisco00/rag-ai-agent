@@ -318,3 +318,15 @@ def test_no_auto_fallback_without_keys(monkeypatch):
     monkeypatch.setenv("LLM_FALLBACK_MODELS", "")
     with pytest.raises(Limited):
         AdaptiveLLMClient(LimitedClient({"main"}), "google").chat_completion("main", [])
+
+
+def test_overloaded_errors_are_recognised_as_transient():
+    from llm_models import is_overloaded, is_transient
+    class E(Exception):
+        def __init__(self, m, code=None):
+            super().__init__(m); self.status_code = code
+    assert is_overloaded(E("The model is overloaded. Please try again later.", 503))
+    assert is_overloaded(E("503 UNAVAILABLE"))
+    assert is_transient(E("429 quota"))
+    assert not is_transient(E("invalid api key", 401))
+    assert not is_transient(E("bad request: temperature out of range", 400))
