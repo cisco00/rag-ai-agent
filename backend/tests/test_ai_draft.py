@@ -43,3 +43,18 @@ def test_unsafe_output_rejected(kbenv):
 def test_unknown_table(kbenv):
     with pytest.raises(ValueError):
         kbenv.kb.draft_sql(kbenv.org, "goal", "x", "secrets", llm=fake("SELECT 1"))
+
+
+def test_question_is_not_a_segment(kbenv):
+    from knowledge import NotAGroup
+    with pytest.raises(NotAGroup):
+        kbenv.kb.draft_sql(kbenv.org, "segment", "How did the customer perform in each city", "orders",
+                           llm=fake("region IS NOT NULL"))
+    # model-detected question
+    with pytest.raises(NotAGroup):
+        kbenv.kb.draft_sql(kbenv.org, "segment", "revenue by region", "orders",
+                           llm=lambda m: '{"not_a_group": true}')
+    # a genuine group description still works, including ones starting with "which"
+    r = kbenv.kb.draft_sql(kbenv.org, "segment", "which orders were refunded", "orders",
+                           llm=fake("status = 'refunded'"))
+    assert r["sql"] == "status = 'refunded'"

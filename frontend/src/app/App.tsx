@@ -597,7 +597,7 @@ export default function App() {
           {currentView === 'insights' && (!desktop || !license || license.hasFeature('insights') ? <Insights /> : <FeatureLockedMessage feature="Insights" />)}
           {currentView === 'bi-overview' && <BIOverview onNavigate={(v) => setCurrentView(v as View)} />}
           {currentView === 'investigations' && <InvestigationsCenter />}
-          {currentView === 'knowledge' && <KnowledgeHub />}
+          {currentView === 'knowledge' && <KnowledgeHub onAsk={(q) => { setInitialQuery(q); setCurrentView('query'); }} />}
           {currentView === 'recommendations' && <RecommendationsCenter />}
           {currentView === 'alerts' && <AlertsManager apiKey={apiKey!} />}
           {currentView === 'boards' && <DashboardsView apiKey={apiKey!} user={user} />}

@@ -7,7 +7,7 @@ import { Draft, TableSelect, TechDetails, useSchema } from './plain';
 interface Segment { id: number; name: string; description: string | null; table_name: string; where_clause: string }
 interface Preview { matching: number; total: number; share_pct: number; sample: Record<string, unknown>[] }
 
-export function SegmentsTab() {
+export function SegmentsTab({ onAsk }: { onAsk?: (question: string) => void }) {
   const [segs, setSegs] = useState<Segment[]>([]);
   const [name, setName] = useState(''); const [table, setTable] = useState('');
   const [who, setWho] = useState(''); const [desc, setDesc] = useState('');
@@ -15,6 +15,7 @@ export function SegmentsTab() {
   const schema = useSchema();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const notGroup = error?.startsWith('NOT_A_GROUP:') ?? false;
 
   const load = useCallback(async () => {
     try { setSegs(await api.get<Segment[]>('/segments')); } catch (e) { setError(errMsg(e)); }
@@ -55,7 +56,13 @@ export function SegmentsTab() {
           <textarea className={inputCls} rows={3} value={who} onChange={e => { setWho(e.target.value); setPreview(null); }} placeholder="Customers in the West who have ordered at least twice" />
         </Field>
         <Field label="Short note (optional)"><input className={inputCls} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
-        <ErrorNote message={error} />
+        {notGroup ? (
+          <div className="text-sm bg-amber-50 border border-amber-300 rounded-lg p-3 text-gray-900 space-y-2">
+            <p><b>This looks like a question, not a group.</b> A segment only says <i>which</i> customers or records to include (for example “customers in the West who ordered twice”). It doesn't calculate results.</p>
+            {onAsk && <Btn onClick={() => onAsk(who.trim())}>Ask this in AI Query</Btn>}
+            <p className="text-xs text-gray-700">To save a group, describe who is in it instead.</p>
+          </div>
+        ) : <ErrorNote message={error} />}
         {draft && draftFor === key && (
           <div className="text-sm text-gray-900">
             <p><b>Vela understood:</b> {draft.explanation || 'your description'}</p>

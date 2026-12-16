@@ -17,7 +17,7 @@ const TABS = [
 ] as const;
 type TabId = typeof TABS[number]['id'];
 
-export function KnowledgeHub() {
+export function KnowledgeHub({ onAsk }: { onAsk?: (question: string) => void }) {
   const [tab, setTab] = useState<TabId>('goals');
   const active = TABS.find(t => t.id === tab)!;
   return (
@@ -36,7 +36,7 @@ export function KnowledgeHub() {
       </div>
       {tab === 'goals' && <GoalsTab />}
       {tab === 'glossary' && <GlossaryTab />}
-      {tab === 'segments' && <SegmentsTab />}
+      {tab === 'segments' && <SegmentsTab onAsk={onAsk} />}
       {tab === 'decisions' && <DecisionsTab />}
       {tab === 'whatif' && <WhatIfTab />}
       {tab === 'health' && <DataHealthTab />}
