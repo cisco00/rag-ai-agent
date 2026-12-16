@@ -561,7 +561,17 @@ def _looks_like_question(text: str) -> bool:
     return t.startswith(_QUESTION_START) or ("perform" in t and ("each" in t or " per " in t or " by " in t))
 
 
-def draft_sql(org, kind: str, description: str, table: str, llm=None) -> Dict[str, Any]:
+PERIODS = {
+    "all_time": None,
+    "this_month": "the current calendar month so far",
+    "last_month": "the previous full calendar month",
+    "last_30_days": "the last 30 days up to today",
+    "this_year": "the current calendar year so far",
+}
+
+
+def draft_sql(org, kind: str, description: str, table: str, llm=None,
+              period: str = "all_time", date_column: str = "") -> Dict[str, Any]:
     """
     Turn a plain-English description into validated SQL.
 
@@ -598,6 +608,21 @@ def draft_sql(org, kind: str, description: str, table: str, llm=None) -> Dict[st
         + (' If the text is a question asking for results (totals, averages, comparisons, performance) rather than '
            'describing which rows belong in a group, reply ONLY {"not_a_group": true}.' if kind == "segment" else "")
     )
+    if kind in ("goal", "term") and period and period != "all_time":
+        if period not in PERIODS:
+            raise ValueError("Unknown period.")
+        if not date_column:
+            raise ValueError("Pick the date column that says when each row happened.")
+        date_column = safe_identifier(date_column)
+        if date_column not in {c["name"] for c in schema[table]}:
+            raise ValueError(f"Column '{date_column}' was not found in {table}.")
+        try:
+            dialect = _manager(org).engine.dialect.name
+        except Exception:
+            dialect = "sqlite"
+        system += (f"\nIMPORTANT: only count rows where {date_column} falls in {PERIODS[period]}. "
+                   f"The database is {dialect}: use its date functions. {date_column} may be stored as text; "
+                   "cast it to a date if needed. The number must be for that period only.")
     messages = [{"role": "system", "content": system}, {"role": "user", "content": description}]
     last_err = "unknown"
     for _ in range(2):

@@ -29,6 +29,8 @@ class DraftIn(BaseModel):
     kind: str
     description: str = Field(..., min_length=1, max_length=1000)
     table_name: str
+    period: str = "all_time"
+    date_column: str = ""
 
 
 @router.get("/schema")
@@ -45,7 +47,8 @@ async def ai_draft(body: DraftIn, org=Depends(get_current_org), user=Depends(get
     """Let the AI write (and test) the SQL for a plain-English description."""
     from starlette.concurrency import run_in_threadpool
     try:
-        return await run_in_threadpool(kb.draft_sql, org, body.kind, body.description, body.table_name)
+        return await run_in_threadpool(kb.draft_sql, org, body.kind, body.description, body.table_name,
+                                      None, body.period, body.date_column)
     except Exception as exc:
         raise _bad(exc)
 

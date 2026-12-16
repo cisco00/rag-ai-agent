@@ -58,3 +58,16 @@ def test_question_is_not_a_segment(kbenv):
     r = kbenv.kb.draft_sql(kbenv.org, "segment", "which orders were refunded", "orders",
                            llm=fake("status = 'refunded'"))
     assert r["sql"] == "status = 'refunded'"
+
+
+def test_goal_period_instruction_and_validation(kbenv):
+    seen = {}
+    def llm(messages):
+        seen["sys"] = messages[0]["content"]
+        return json.dumps({"sql": "SELECT SUM(amount) FROM orders WHERE created >= '2026-12-01'", "explanation": "x"})
+    kbenv.kb.draft_sql(kbenv.org, "goal", "revenue", "orders", llm=llm, period="this_month", date_column="created")
+    assert "current calendar month" in seen["sys"] and "created" in seen["sys"]
+    with pytest.raises(ValueError):       # needs a date column
+        kbenv.kb.draft_sql(kbenv.org, "goal", "revenue", "orders", llm=llm, period="this_month")
+    with pytest.raises(ValueError):       # unknown column
+        kbenv.kb.draft_sql(kbenv.org, "goal", "revenue", "orders", llm=llm, period="this_month", date_column="nope")

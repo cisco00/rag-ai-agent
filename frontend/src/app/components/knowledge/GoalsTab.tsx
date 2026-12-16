@@ -20,6 +20,7 @@ export function GoalsTab() {
   const [digest, setDigest] = useState<Digest | null>(null);
   const [name, setName] = useState(''); const [measure, setMeasure] = useState('');
   const [table, setTable] = useState(''); const [draft, setDraft] = useState<Draft | null>(null); const [draftFor, setDraftFor] = useState('');
+  const [period, setPeriod] = useState('all_time'); const [dateCol, setDateCol] = useState('');
   const schema = useSchema();
   const [target, setTarget] = useState(''); const [dir, setDir] = useState<'at_least' | 'at_most'>('at_least');
   const [busy, setBusy] = useState(false); const [checking, setChecking] = useState(false);
@@ -36,12 +37,12 @@ export function GoalsTab() {
   const add = async () => {
     setBusy(true); setError(null);
     try {
-      const key = `${table}|${measure.trim()}`;
+      const key = `${table}|${measure.trim()}|${period}|${dateCol}`;
       const d = draft && draftFor === key ? draft
-        : await api.post<Draft>('/ai/draft', { kind: 'goal', description: measure, table_name: table });
+        : await api.post<Draft>('/ai/draft', { kind: 'goal', description: measure, table_name: table, period, date_column: period === 'all_time' ? '' : dateCol });
       setDraft(d); setDraftFor(key);
       await api.post('/goals', { name, metric_sql: d.sql, target_value: Number(target), direction: dir });
-      setName(''); setMeasure(''); setTable(''); setTarget(''); setDraft(null); await load();
+      setName(''); setMeasure(''); setTable(''); setTarget(''); setDraft(null); setPeriod('all_time'); setDateCol(''); await load();
     } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   };
   const checkAll = async () => {
@@ -76,6 +77,33 @@ export function GoalsTab() {
             <textarea className={inputCls} rows={3} value={measure} onChange={e => setMeasure(e.target.value)}
               placeholder="Total amount of paid orders" />
           </Field>
+          <Field label="Over what period?" hint="A goal like “monthly revenue” should be measured for one month, not all time">
+            <select className={inputCls} value={period} onChange={e => setPeriod(e.target.value)}>
+              <option value="all_time">All time</option>
+              <option value="this_month">This month so far</option>
+              <option value="last_month">Last full month</option>
+              <option value="last_30_days">Last 30 days</option>
+              <option value="this_year">This year so far</option>
+            </select>
+          </Field>
+          {period !== 'all_time' && (
+            <Field label="Which column says when it happened?">
+              <select className={inputCls} value={dateCol} onChange={e => setDateCol(e.target.value)}>
+                <option value="">Choose a date column…</option>
+                {(schema.tables.find(t => t.name === table)?.columns ?? []).map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+              </select>
+            </Field>
+          )}
+          {period === 'all_time' && /\b(daily|weekly|monthly|quarterly|yearly|annual)\b/i.test(name + ' ' + measure) && (
+            <p className="text-sm bg-amber-50 border border-amber-300 rounded-lg p-2 text-gray-900">
+              Your goal mentions a time period, but “All time” is selected, so it will add up everything ever recorded. Choose a period above.
+            </p>
+          )}
+          {dir === 'at_most' && /\b(revenue|sales|profit|orders|customers|signups|growth|income)\b/i.test(name + ' ' + measure) && (
+            <p className="text-sm bg-amber-50 border border-amber-300 rounded-lg p-2 text-gray-900">
+              “At most” means the goal fails when the number goes <i>above</i> the target. For revenue or sales you usually want “At least”.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Target"><input className={inputCls} type="number" value={target} onChange={e => setTarget(e.target.value)} /></Field>
             <Field label="Success means">
@@ -86,7 +114,7 @@ export function GoalsTab() {
           </div>
           <ErrorNote message={error} />
           {draft && <div className="text-sm text-gray-900"><p><b>Vela will track:</b> {draft.explanation} (today: <b>{fmt(draft.value)}</b>)</p><TechDetails sql={draft.sql} /></div>}
-          <Btn onClick={add} busy={busy} disabled={!name.trim() || !table || !measure.trim() || target === ''}>Add goal</Btn>
+          <Btn onClick={add} busy={busy} disabled={!name.trim() || !table || !measure.trim() || target === '' || (period !== 'all_time' && !dateCol)}>Add goal</Btn>
         </Card>
         <div className="lg:col-span-3 space-y-3">
           {goals.length === 0 ? (
