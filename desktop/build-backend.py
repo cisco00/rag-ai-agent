@@ -159,6 +159,10 @@ def main():
     for imp in hidden_imports:
         cmd.extend(["--hidden-import", imp])
 
+    # sqlglot loads its SQL dialects dynamically; without this the row-level
+    # access rules (row_policy.py) and the connector's write-guard fail at runtime.
+    cmd.extend(["--collect-submodules", "sqlglot"])
+
     # Bundle data files the backend needs at runtime
     sep = os.pathsep
     alembic_dir = os.path.join(backend_dir, "alembic")
