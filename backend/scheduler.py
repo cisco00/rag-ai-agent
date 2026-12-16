@@ -18,10 +18,34 @@ logger = logging.getLogger(__name__)
 
 scheduler = BackgroundScheduler()
 
+def check_all_org_goals():
+    """Daily: re-measure every org's goals and notify when one slips (at risk / off track)."""
+    try:
+        from models import SessionLocal, Organization
+        import knowledge
+        db = SessionLocal()
+        try:
+            orgs = db.query(Organization).all()
+        finally:
+            db.close()
+        for org in orgs:
+            try:
+                knowledge.check_org_goals(org, notify=True)
+            except Exception as exc:
+                logger.warning("goal check failed for org %s: %s", getattr(org, "id", "?"), exc)
+    except Exception as exc:
+        logger.error("check_all_org_goals failed: %s", exc, exc_info=True)
+
+
 def start_scheduler():
     """Start the background scheduler."""
     if not scheduler.running:
         scheduler.start()
+        try:
+            scheduler.add_job(check_all_org_goals, 'cron', hour=6, minute=0,
+                              id="goal_checks_daily", replace_existing=True, misfire_grace_time=3600)
+        except Exception as exc:
+            logger.warning("Could not schedule daily goal checks: %s", exc)
         logger.info("Scheduler started")
 
 def shutdown_scheduler():

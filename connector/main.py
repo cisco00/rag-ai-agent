@@ -198,21 +198,25 @@ class LocalDB:
             import sqlglot.expressions as exp  # noqa: F401
 
             # Every AST node that represents a write, DDL, or privileged op.
-            LocalDB._SQLGLOT_WRITE_NODES = (
+            # Node names differ between sqlglot releases (Alter/AlterTable, Truncate/TruncateTable),
+            # so resolve them by name and skip any this version does not define.
+            _names = (
                 # DML
-                exp.Insert, exp.Update, exp.Delete, exp.Merge,
+                "Insert", "Update", "Delete", "Merge",
                 # DDL – table lifecycle
-                exp.Create, exp.Drop, exp.AlterTable,
+                "Create", "Drop", "Alter", "AlterTable",
                 # DCL
-                exp.Grant, exp.Revoke,
+                "Grant", "Revoke",
                 # Utility / dangerous
-                exp.Command,          # EXEC / EXECUTE / arbitrary commands
-                exp.Copy,             # COPY … TO/FROM
-                exp.Truncate,
-                exp.Use,              # USE <database>
-                exp.Transaction,      # BEGIN / COMMIT / ROLLBACK
-                exp.Commit, exp.Rollback,
+                "Command",            # EXEC / EXECUTE / arbitrary commands
+                "Copy",               # COPY … TO/FROM
+                "Truncate", "TruncateTable",
+                "Use",                # USE <database>
+                "Transaction",        # BEGIN / COMMIT / ROLLBACK
+                "Commit", "Rollback",
             )
+            LocalDB._SQLGLOT_WRITE_NODES = tuple(
+                getattr(exp, n) for n in _names if hasattr(exp, n))
             return True
         except ImportError:
             LocalDB._SQLGLOT_WRITE_NODES = ()  # mark as checked; fall through to regex

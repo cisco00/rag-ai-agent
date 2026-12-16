@@ -64,6 +64,15 @@ async def assemble_context(
     except Exception as exc:
         logger.warning("[Layer1] OrgContextManager failed (non-fatal): %s", exc)
 
+    # ── Layer 1b: business glossary + saved segments ─────────────────────────
+    try:
+        from knowledge import definitions_block
+        block = definitions_block(org_id)
+        if block:
+            prompt = prompt + "\n\n" + block
+    except Exception as exc:
+        logger.warning("[Layer1b] business definitions failed (non-fatal): %s", exc)
+
     # ── Layer 2 hook: AI-generated column descriptions ────────────────────────
     # (The agent already handles schema + RAG internally; this adds human/AI
     #  column descriptions that live in the DB.)

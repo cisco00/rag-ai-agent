@@ -97,6 +97,8 @@ class DatabaseManager:
     - Type-safe operations
     """
     
+    row_policies: Optional[Dict[str, List[str]]] = None   # per-request row-level access (see row_policy.py)
+
     def __init__(self, connection_string: Optional[str] = None):
         """
         Initialize DatabaseManager with a connection string.
@@ -281,6 +283,11 @@ class DatabaseManager:
             except Exception as e:
                 logger.error(f"Query validation failed: {e}", extra={"query": sql[:100]})
                 raise
+
+        # Row-level access: restrict every protected table before anything runs (fails closed)
+        if self.row_policies:
+            from row_policy import restrict_sql, dialect_for
+            sql = restrict_sql(sql, self.row_policies, dialect_for(self.engine))
         
         logger.info(
             "Executing query",
@@ -412,6 +419,9 @@ class DatabaseManager:
             # Validate table_name against actual DB schema (allowlist)
             known_tables: Set[str] = set(self.inspector.get_table_names())
             safe_table = _safe_ident(table_name, allowed=known_tables)
+            if self.row_policies and (safe_table or "").lower() in self.row_policies:
+                # whole-table statistics would reveal rows this user may not see
+                raise QueryExecutionError("Table statistics are not available for tables with row-level access rules.")
 
             # Get columns (schema lookup uses safe_table which is already validated)
             schema = self.describe_table(safe_table)
@@ -630,7 +640,13 @@ class DatabaseManager:
             known_tables: Set[str] = set(self.inspector.get_table_names())
             safe_table = _safe_ident(table_name, allowed=known_tables)
 
-            return pd.read_sql(f'SELECT * FROM "{safe_table}"', self.engine)
+            query = f'SELECT * FROM "{safe_table}"'
+            if self.row_policies:
+                from row_policy import table_filter
+                flt = table_filter(self.row_policies, safe_table)
+                if flt:
+                    query += f" WHERE {flt}"
+            return pd.read_sql(query, self.engine)
             
         except Exception as e:
             logger.error(f"Error fetching table data: {e}", exc_info=True)

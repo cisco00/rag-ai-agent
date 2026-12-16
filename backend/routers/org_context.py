@@ -314,6 +314,13 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
         observability_tags=[f"org:{org.id}"]
     )
 
+    try:
+        from row_policy import apply_to_agent, RowPolicyError
+        apply_to_agent(agent, org.id, user)
+    except RowPolicyError as _rp:
+        agent.close()
+        raise HTTPException(status_code=403, detail=str(_rp))
+
     if request.session_id:
         try:
             add_chat_message(request.session_id, "user", request.query)
@@ -433,6 +440,11 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
             except Exception as e:
                 logger.error(f"Failed to save assistant message: {e}")
 
+        _ctx = {"data_notes": [], "provenance": None}
+        if result.get("status", "success") == "success" and not request.verify_only:
+            from knowledge import answer_context
+            _ctx = await run_in_threadpool(answer_context, org, request.query, result, history_id)
+
         return QueryResponse(
             query=request.query,
             response=result.get("text", ""),
@@ -441,6 +453,8 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
             sql_query=result.get("sql_query"),
             thinking_process=result.get("thinking_process"),
             query_id=history_id,
+            data_notes=_ctx["data_notes"] or None,
+            provenance=_ctx["provenance"],
         )
     finally:
         agent.close()
@@ -492,6 +506,13 @@ async def stream_query(request: QueryRequest, org=Depends(get_current_org), user
         system_prompt_override=enriched_prompt,
         observability_tags=[f"org:{org.id}"],
     )
+
+    try:
+        from row_policy import apply_to_agent, RowPolicyError
+        apply_to_agent(agent, org.id, user)
+    except RowPolicyError as _rp:
+        agent.close()
+        raise HTTPException(status_code=403, detail=str(_rp))
 
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
@@ -585,6 +606,15 @@ async def stream_query(request: QueryRequest, org=Depends(get_current_org), user
                     )
                 except Exception:
                     pass
+
+            if result.get("status") == "success" and not request.verify_only:
+                try:
+                    from knowledge import answer_context
+                    _ctx = answer_context(org, request.query, result, result.get("query_id"))
+                    result["data_notes"] = _ctx["data_notes"]
+                    result["provenance"] = _ctx["provenance"]
+                except Exception as _ce:
+                    logger.warning(f"answer context skipped: {_ce}")
 
             if request.session_id:
                 try:
