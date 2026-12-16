@@ -52,8 +52,28 @@ jobs:
           if (-not $s.needs_setup) { Write-Host "needs_setup should be true without a key (wizard must show)"; exit 1 }
           $d = Invoke-RestMethod http://127.0.0.1:8765/api/desktop/status
           Write-Host "desktop/status: $($d | ConvertTo-Json -Compress)"
-          try { Invoke-RestMethod http://127.0.0.1:8765/schema -TimeoutSec 5; Write-Host "anonymous /schema should not succeed"; exit 1 }
-          catch { Write-Host "anonymous /schema rejected: $($_.Exception.Response.StatusCode.value__)" }
+          # org-scoped routes must work in desktop mode (no login) rather than crash
+          try { $g = Invoke-WebRequest http://127.0.0.1:8765/glossary -UseBasicParsing -TimeoutSec 10; Write-Host "glossary: $($g.StatusCode)" }
+          catch { Write-Host "glossary failed: $($_.Exception.Response.StatusCode.value__)"; exit 1 }
+          try { $c = Invoke-WebRequest http://127.0.0.1:8765/schema -UseBasicParsing -TimeoutSec 10; Write-Host "schema: $($c.StatusCode)" }
+          catch { $code = $_.Exception.Response.StatusCode.value__; Write-Host "schema: $code"; if ($code -ge 500) { exit 1 } }
+          # per-user storage and stable secrets were created
+          foreach ($f in @("desktop_secrets.json", "admin.db")) {
+            if (-not (Test-Path "run\$f")) { Write-Host "missing $f in data dir"; exit 1 }
+          }
+          # restart: same secrets, still healthy
+          $before = (Get-FileHash run\desktop_secrets.json).Hash
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 3
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory "$PWD\run" -PassThru `
+            -RedirectStandardOutput run\out2.log -RedirectStandardError run\err2.log
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-RestMethod http://127.0.0.1:8765/health -TimeoutSec 3 | Out-Null; $ok = $true; break } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) { Write-Host "restart failed"; exit 1 }
+          if ((Get-FileHash run\desktop_secrets.json).Hash -ne $before) { Write-Host "secrets changed on restart"; exit 1 }
+          Write-Host "restart ok, secrets stable"
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()

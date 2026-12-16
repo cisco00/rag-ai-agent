@@ -86,23 +86,25 @@ def get_org_connection_string(org, prefer_file_db: bool = True) -> Optional[str]
 
 async def get_current_org(x_api_key: str = Header(None)):
     """Dependency to get the current organization from the X-API-KEY header."""
-    # Desktop mode: bypass auth, return first org or create a default one
+    # Desktop mode: a single local user. Prefer the key the app sends; otherwise
+    # fall back to the local organisation (created on first use).
     if _ENVIRONMENT == "desktop":
-        from database import get_db
-        db = get_db()
-        row = db.execute("SELECT * FROM organizations LIMIT 1").fetchone()
-        if row:
-            return dict(row)
-        # Create a default desktop org if none exists
+        if x_api_key:
+            org = get_org_by_api_key(x_api_key)
+            if org:
+                return org
+        from models import get_db, Organization
         import secrets as _sec
-        default_key = "desktop-" + _sec.token_hex(8)
-        db.execute(
-            "INSERT INTO organizations (name, api_key) VALUES (?, ?)",
-            ("Desktop User", default_key),
-        )
-        db.commit()
-        row = db.execute("SELECT * FROM organizations ORDER BY id DESC LIMIT 1").fetchone()
-        return dict(row)
+        with get_db() as db:
+            first = db.query(Organization).order_by(Organization.id).first()
+            key = first.api_key if first else "desktop-" + _sec.token_hex(8)
+            if not first:
+                db.add(Organization(name="Desktop User", api_key=key))
+                db.commit()
+        org = get_org_by_api_key(key)
+        if org:
+            return org
+        raise HTTPException(status_code=500, detail="Could not initialise the local workspace.")
 
     if not x_api_key:
         raise HTTPException(status_code=401, detail="Valid X-API-KEY required")

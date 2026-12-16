@@ -32,6 +32,8 @@ from dotenv import load_dotenv
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+import desktop_boot  # noqa: F401,E402  (per-user storage + stable secrets in desktop mode; must precede models/config)
+
 from models import init_admin_db, get_org_by_api_key, SessionLocal, Organization
 from database import DatabaseManager
 from scheduler import start_scheduler, shutdown_scheduler, refresh_jobs, run_organizational_learning
@@ -396,7 +398,7 @@ if os.getenv("ENVIRONMENT", "development").lower() == "desktop":
     async def desktop_configure(request: Request):
         """Save LLM configuration from the desktop setup wizard (desktop mode only)."""
         body = await request.json()
-        env_path = os.path.join(os.path.dirname(__file__), ".env")
+        env_path = desktop_boot.env_file()
 
         lines_to_write = []
         existing = {}
