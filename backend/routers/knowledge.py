@@ -23,6 +23,33 @@ def _bad(exc: Exception) -> HTTPException:
     return HTTPException(status_code=400, detail=str(exc))
 
 
+# ═════════════════════ 0. Table list + plain-English drafting ════════════════
+
+class DraftIn(BaseModel):
+    kind: str
+    description: str = Field(..., min_length=1, max_length=1000)
+    table_name: str
+
+
+@router.get("/schema")
+async def schema_for_dropdowns(org=Depends(get_current_org), user=Depends(get_current_user)):
+    """Tables and columns so forms can offer dropdowns instead of free text."""
+    try:
+        return kb.list_schema(org)
+    except Exception as exc:
+        raise _bad(exc)
+
+
+@router.post("/ai/draft")
+async def ai_draft(body: DraftIn, org=Depends(get_current_org), user=Depends(get_current_user)):
+    """Let the AI write (and test) the SQL for a plain-English description."""
+    from starlette.concurrency import run_in_threadpool
+    try:
+        return await run_in_threadpool(kb.draft_sql, org, body.kind, body.description, body.table_name)
+    except Exception as exc:
+        raise _bad(exc)
+
+
 # ═════════════════════════════ 1. Glossary ═══════════════════════════════════
 
 class TermIn(BaseModel):

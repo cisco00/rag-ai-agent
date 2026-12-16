@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshCcw, Trash2 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { Btn, Card, Empty, ErrorNote, Field, Pill, errMsg, fmt, inputCls } from './ui';
+import { Draft, TableSelect, TechDetails, useSchema } from './plain';
 
 interface Goal {
   id: number; name: string; description: string | null; metric_sql: string; target_value: number;
@@ -17,7 +18,9 @@ const LABEL = { on_track: 'On track', at_risk: 'At risk', off_track: 'Off track'
 export function GoalsTab() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [digest, setDigest] = useState<Digest | null>(null);
-  const [name, setName] = useState(''); const [sql, setSql] = useState('');
+  const [name, setName] = useState(''); const [measure, setMeasure] = useState('');
+  const [table, setTable] = useState(''); const [draft, setDraft] = useState<Draft | null>(null); const [draftFor, setDraftFor] = useState('');
+  const schema = useSchema();
   const [target, setTarget] = useState(''); const [dir, setDir] = useState<'at_least' | 'at_most'>('at_least');
   const [busy, setBusy] = useState(false); const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,8 +36,12 @@ export function GoalsTab() {
   const add = async () => {
     setBusy(true); setError(null);
     try {
-      await api.post('/goals', { name, metric_sql: sql, target_value: Number(target), direction: dir });
-      setName(''); setSql(''); setTarget(''); await load();
+      const key = `${table}|${measure.trim()}`;
+      const d = draft && draftFor === key ? draft
+        : await api.post<Draft>('/ai/draft', { kind: 'goal', description: measure, table_name: table });
+      setDraft(d); setDraftFor(key);
+      await api.post('/goals', { name, metric_sql: d.sql, target_value: Number(target), direction: dir });
+      setName(''); setMeasure(''); setTable(''); setTarget(''); setDraft(null); await load();
     } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   };
   const checkAll = async () => {
@@ -64,9 +71,10 @@ export function GoalsTab() {
         <Card className="lg:col-span-2 space-y-3 self-start">
           <h3 className="font-semibold text-gray-900">Set a goal</h3>
           <Field label="Goal"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} placeholder="Monthly paid revenue" /></Field>
-          <Field label="How it is measured" hint="A query that returns one number">
-            <textarea className={`${inputCls} font-mono`} rows={3} value={sql} onChange={e => setSql(e.target.value)}
-              placeholder="SELECT SUM(amount) FROM orders WHERE status = 'paid'" />
+          <Field label="Which table holds this number?"><TableSelect tables={schema.tables} value={table} onChange={setTable} loading={schema.loading} error={schema.error} /></Field>
+          <Field label="What should we measure? Say it in your own words" hint="For example: total of paid orders this month">
+            <textarea className={inputCls} rows={3} value={measure} onChange={e => setMeasure(e.target.value)}
+              placeholder="Total amount of paid orders" />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Target"><input className={inputCls} type="number" value={target} onChange={e => setTarget(e.target.value)} /></Field>
@@ -77,7 +85,8 @@ export function GoalsTab() {
             </Field>
           </div>
           <ErrorNote message={error} />
-          <Btn onClick={add} busy={busy} disabled={!name.trim() || !sql.trim() || target === ''}>Add goal</Btn>
+          {draft && <div className="text-sm text-gray-900"><p><b>Vela will track:</b> {draft.explanation} (today: <b>{fmt(draft.value)}</b>)</p><TechDetails sql={draft.sql} /></div>}
+          <Btn onClick={add} busy={busy} disabled={!name.trim() || !table || !measure.trim() || target === ''}>Add goal</Btn>
         </Card>
         <div className="lg:col-span-3 space-y-3">
           {goals.length === 0 ? (
@@ -93,6 +102,7 @@ export function GoalsTab() {
                   <p className="text-sm text-gray-800 mt-1">
                     {g.last_value !== null ? <><b>{fmt(g.last_value)}</b> now · target {g.direction === 'at_most' ? 'at most' : 'at least'} <b>{fmt(g.target_value)}</b></> : g.last_error || 'Not checked yet'}
                   </p>
+                  <TechDetails sql={g.metric_sql} />
                   {g.progress_pct !== null && (
                     <div className="mt-2 h-2 rounded-full bg-gray-200 overflow-hidden" role="progressbar" aria-valuenow={Math.min(100, g.progress_pct)} aria-valuemin={0} aria-valuemax={100}>
                       <div className={`h-full ${g.last_status === 'on_track' ? 'bg-green-500' : g.last_status === 'at_risk' ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${Math.min(100, g.progress_pct)}%` }} />

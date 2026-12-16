@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../../lib/api';
+import { MeasurePicker, useSchema } from './plain';
 import { Btn, Card, ErrorNote, Field, errMsg, fmt, inputCls } from './ui';
 
 interface Totals { revenue: number; variable_cost: number; profit: number; margin_pct: number | null }
@@ -26,6 +27,7 @@ export function WhatIfTab() {
   const [revSql, setRevSql] = useState(''); const [vcSql, setVcSql] = useState('');
   const [price, setPrice] = useState(5); const [vol, setVol] = useState(0); const [elast, setElast] = useState(-1);
   const [cost, setCost] = useState(0); const [growth, setGrowth] = useState(0); const [months, setMonths] = useState(12);
+  const schema = useSchema();
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
 
@@ -58,8 +60,14 @@ export function WhatIfTab() {
           <label className="flex items-center gap-2 text-sm text-gray-800"><input type="checkbox" checked={fromData} onChange={e => setFromData(e.target.checked)} /> Take today's figures from my data</label>
           {fromData ? (
             <>
-              <Field label="Monthly revenue query"><input className={`${inputCls} font-mono`} value={revSql} onChange={e => setRevSql(e.target.value)} placeholder="SELECT SUM(amount) FROM orders WHERE created >= date('now','-30 day')" /></Field>
-              <Field label="Monthly variable cost query (optional)"><input className={`${inputCls} font-mono`} value={vcSql} onChange={e => setVcSql(e.target.value)} /></Field>
+              <Field label="Monthly revenue — what counts?" hint="Say it in your own words, then pick the table">
+                <MeasurePicker tables={schema.tables} loading={schema.loading} error={schema.error}
+                  placeholder="Total amount of orders in the last 30 days" onChange={setRevSql} />
+              </Field>
+              <Field label="Monthly variable costs (optional)">
+                <MeasurePicker tables={schema.tables} loading={schema.loading} error={schema.error}
+                  placeholder="Total cost of goods sold in the last 30 days" onChange={setVcSql} />
+              </Field>
             </>
           ) : (
             <div className="grid grid-cols-2 gap-3">

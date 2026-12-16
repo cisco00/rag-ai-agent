@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { api } from '../../../lib/api';
+import { MeasurePicker, useSchema } from './plain';
 import { Btn, Card, Empty, ErrorNote, Field, Pill, errMsg, fmt, inputCls } from './ui';
 
 interface Decision {
@@ -18,6 +19,7 @@ export function DecisionsTab() {
   const [dir, setDir] = useState<'up' | 'down'>('up'); const [review, setReview] = useState('');
   const [busy, setBusy] = useState(false); const [reviewing, setReviewing] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const schema = useSchema(); const [pickerKey, setPickerKey] = useState(0);
 
   const load = useCallback(async () => {
     try { setItems(await api.get<Decision[]>('/decisions')); } catch (e) { setError(errMsg(e)); }
@@ -31,7 +33,7 @@ export function DecisionsTab() {
         title, rationale: why || null, metric_name: mname || null, metric_sql: msql || null,
         expected_direction: dir, review_on: review || null,
       });
-      setTitle(''); setWhy(''); setMname(''); setMsql(''); setReview(''); await load();
+      setTitle(''); setWhy(''); setMname(''); setMsql(''); setReview(''); setPickerKey(k => k + 1); await load();
     } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   };
   const doReview = async (id: number) => {
@@ -51,9 +53,10 @@ export function DecisionsTab() {
         <p className="text-sm text-gray-700">Record what you decided and why. Vela takes a “before” reading now so you can see later whether it worked.</p>
         <Field label="Decision"><input className={inputCls} value={title} onChange={e => setTitle(e.target.value)} placeholder="Restock the two best-sellers in West" /></Field>
         <Field label="Why"><textarea className={inputCls} rows={2} value={why} onChange={e => setWhy(e.target.value)} placeholder="Investigation showed stock-outs drove the drop" /></Field>
-        <Field label="Metric to watch" hint="A query that returns one number (optional)">
-          <input className={`${inputCls} mb-2`} value={mname} onChange={e => setMname(e.target.value)} placeholder="West paid revenue" />
-          <textarea className={`${inputCls} font-mono`} rows={2} value={msql} onChange={e => setMsql(e.target.value)} placeholder="SELECT SUM(amount) FROM orders WHERE region='West'" />
+        <Field label="Number to watch (optional)" hint="Say what to measure and pick the table. Vela takes a before-reading and checks again later.">
+          <input className={`${inputCls} mb-2`} value={mname} onChange={e => setMname(e.target.value)} placeholder="Name, e.g. West paid revenue" />
+          <MeasurePicker key={pickerKey} tables={schema.tables} loading={schema.loading} error={schema.error}
+            placeholder="Total amount of paid orders in the West" onChange={setMsql} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Should it go"><select className={inputCls} value={dir} onChange={e => setDir(e.target.value as 'up' | 'down')}><option value="up">Up</option><option value="down">Down</option></select></Field>

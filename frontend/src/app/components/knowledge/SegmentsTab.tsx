@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { Btn, Card, Empty, ErrorNote, Field, errMsg, inputCls } from './ui';
+import { Draft, TableSelect, TechDetails, useSchema } from './plain';
 
 interface Segment { id: number; name: string; description: string | null; table_name: string; where_clause: string }
 interface Preview { matching: number; total: number; share_pct: number; sample: Record<string, unknown>[] }
@@ -9,7 +10,9 @@ interface Preview { matching: number; total: number; share_pct: number; sample: 
 export function SegmentsTab() {
   const [segs, setSegs] = useState<Segment[]>([]);
   const [name, setName] = useState(''); const [table, setTable] = useState('');
-  const [cond, setCond] = useState(''); const [desc, setDesc] = useState('');
+  const [who, setWho] = useState(''); const [desc, setDesc] = useState('');
+  const [draft, setDraft] = useState<Draft | null>(null); const [draftFor, setDraftFor] = useState('');
+  const schema = useSchema();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
 
@@ -18,14 +21,21 @@ export function SegmentsTab() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const body = { name, description: desc || null, table_name: table, where_clause: cond };
+  const key = `${table}|${who.trim()}`;
+  /** Ask the AI to turn the plain-English description into a tested condition (once per wording). */
+  const ensureDraft = async (): Promise<Draft> => {
+    if (draft && draftFor === key) return draft;
+    const d = await api.post<Draft>('/ai/draft', { kind: 'segment', description: who, table_name: table });
+    setDraft(d); setDraftFor(key); return d;
+  };
+  const bodyFor = (d: Draft) => ({ name, description: desc || null, table_name: table, where_clause: d.sql });
   const doPreview = async () => {
     setBusy(true); setError(null); setPreview(null);
-    try { setPreview(await api.post<Preview>('/segments/preview', body)); } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
+    try { setPreview(await api.post<Preview>('/segments/preview', bodyFor(await ensureDraft()))); } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   };
   const save = async () => {
     setBusy(true); setError(null);
-    try { await api.post('/segments', body); setName(''); setTable(''); setCond(''); setDesc(''); setPreview(null); await load(); }
+    try { await api.post('/segments', bodyFor(await ensureDraft())); setName(''); setTable(''); setWho(''); setDesc(''); setPreview(null); setDraft(null); await load(); }
     catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   };
   const remove = async (id: number) => {
@@ -40,12 +50,18 @@ export function SegmentsTab() {
         <h3 className="font-semibold text-gray-900">Save a group of customers or records</h3>
         <p className="text-sm text-gray-700">Name it once, then ask about it in plain words: “How did <i>repeat buyers</i> do last month?”</p>
         <Field label="Name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} placeholder="Repeat buyers" /></Field>
-        <Field label="Table"><input className={inputCls} value={table} onChange={e => setTable(e.target.value)} placeholder="customers" /></Field>
-        <Field label="Who is in it" hint="A condition on that table's columns">
-          <input className={`${inputCls} font-mono`} value={cond} onChange={e => setCond(e.target.value)} placeholder="orders_count >= 2 AND region = 'West'" />
+        <Field label="Which table is it in?"><TableSelect tables={schema.tables} value={table} onChange={v => { setTable(v); setPreview(null); }} loading={schema.loading} error={schema.error} /></Field>
+        <Field label="Who is in it? Say it in your own words" hint="For example: customers in the West who ordered more than twice">
+          <textarea className={inputCls} rows={3} value={who} onChange={e => { setWho(e.target.value); setPreview(null); }} placeholder="Customers in the West who have ordered at least twice" />
         </Field>
-        <Field label="Note (optional)"><input className={inputCls} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
+        <Field label="Short note (optional)"><input className={inputCls} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
         <ErrorNote message={error} />
+        {draft && draftFor === key && (
+          <div className="text-sm text-gray-900">
+            <p><b>Vela understood:</b> {draft.explanation || 'your description'}</p>
+            <TechDetails sql={`${draft.table} where ${draft.sql}`} />
+          </div>
+        )}
         {preview && (
           <div className="text-sm bg-blue-50 border border-blue-200 rounded-lg p-3 text-gray-900">
             <b>{preview.matching.toLocaleString()}</b> of {preview.total.toLocaleString()} rows match ({preview.share_pct}%).
@@ -58,8 +74,8 @@ export function SegmentsTab() {
           </div>
         )}
         <div className="flex gap-2">
-          <Btn kind="ghost" onClick={doPreview} busy={busy} disabled={!table.trim() || !cond.trim()}>Preview</Btn>
-          <Btn onClick={save} busy={busy} disabled={!name.trim() || !table.trim() || !cond.trim()}>Save segment</Btn>
+          <Btn kind="ghost" onClick={doPreview} busy={busy} disabled={!table.trim() || !who.trim()}>Check it</Btn>
+          <Btn onClick={save} busy={busy} disabled={!name.trim() || !table.trim() || !who.trim()}>Save segment</Btn>
         </div>
       </Card>
       <Card className="lg:col-span-3">
@@ -70,8 +86,8 @@ export function SegmentsTab() {
               <li key={s.id} className="py-3 flex gap-3">
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-gray-900">{s.name}</p>
-                  <code className="text-xs text-gray-700 break-words">{s.table_name} where {s.where_clause}</code>
-                  {s.description && <p className="text-sm text-gray-800 mt-0.5">{s.description}</p>}
+                  <p className="text-sm text-gray-800 mt-0.5">{s.description || `Rows in ${s.table_name}`}</p>
+                  <TechDetails sql={`${s.table_name} where ${s.where_clause}`} />
                 </div>
                 <button aria-label={`Delete ${s.name}`} onClick={() => remove(s.id)} className="p-1.5 text-gray-600 hover:text-red-600"><Trash2 className="size-4" /></button>
               </li>
