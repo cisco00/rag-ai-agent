@@ -37,11 +37,11 @@ import {
   NotebookPen,
   Lock,
   ChevronRight,
-  FolderOpen,
   PanelLeftClose,
   PanelLeftOpen,
   FlaskConical,
   Telescope,
+  Building2,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -89,33 +89,18 @@ export function Sidebar({
   const primaryColor = branding.primary_color || '#2563eb';
   const [collapsed, setCollapsed] = useState(false);
 
-  const [dataManagerOpen, setDataManagerOpen] = useState(
-    ['management', 'transform', 'profiler', 'quality', 'permissions', 'catalog'].includes(currentView)
-  );
-  const [queryGroupOpen, setQueryGroupOpen] = useState(
-    ['query', 'history', 'templates'].includes(currentView)
-  );
-
-  const navItems = [
-    { id: 'bi-overview', label: 'BI Overview', icon: Telescope },
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'insights', label: 'Insights', icon: Lightbulb, badge: unseenInsights > 0 ? unseenInsights : undefined },
-    { id: 'investigations', label: 'Investigations', icon: FlaskConical, disabled: !isConfigured },
-    { id: 'recommendations', label: 'Recommendations', icon: TrendingUp, disabled: !isConfigured },
-    { id: 'knowledge', label: 'Business Hub', icon: Compass, disabled: !isConfigured },
-    { id: 'boards', label: 'Dashboards', icon: LayoutGrid, disabled: !isConfigured },
-    { id: 'alerts', label: 'Alerts', icon: Bell, disabled: !isConfigured, badge: unseenAlerts > 0 ? unseenAlerts : undefined },
-    { id: 'notebook', label: 'Notebook', icon: NotebookPen, disabled: !isConfigured },
-    { id: 'schema', label: 'Schema Diagram', icon: Network, disabled: !isConfigured },
-  ];
-
-  const queryGroupItems = [
-    { id: 'query', label: 'AI Query', icon: MessageSquare, disabled: !isConfigured },
-    { id: 'history', label: 'Query History', icon: History, disabled: !isConfigured },
-    { id: 'templates', label: 'Query Templates', icon: BookMarked, disabled: !isConfigured },
-  ];
-
-  const queryGroupActive = queryGroupItems.some(i => i.id === currentView);
+  // Section open/closed state, remembered per browser
+  const STORE_KEY = 'vela_sidebar_sections';
+  const [closedSections, setClosedSections] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch { return {}; }
+  });
+  const toggleSection = (key: string, currentlyOpen: boolean) => {
+    setClosedSections(prev => {
+      const next = { ...prev, [key]: currentlyOpen };
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
 
   const hasPerm = (perm: string) => {
     if (Array.isArray(user?.permissions) && user.permissions.includes(perm)) return true;
@@ -126,52 +111,93 @@ export function Sidebar({
     return false;
   };
 
-  /**
-   * True only for organisation admins (owner who created the org, or a user
-   * promoted via admin transfer).  Individual accounts (org_id = null) and
-   * employees are NOT org admins and must NOT see the ten admin-only features.
-   */
+  /** True only for organisation admins; individual accounts and employees are not. */
   const isOrgAdmin = !!(
     user?.org_id &&
     ['owner', 'admin'].includes(user?.role ?? '')
   );
 
-  const dataManagerItems = [
-    { id: 'management', label: 'Data Manager', icon: Box, disabled: !isConfigured, hide: !hasPerm('WRITE_DATA') && !hasPerm('MUTATE_TABLES') },
-    { id: 'transform', label: 'AI Transform', icon: Wand2, disabled: !isConfigured, hide: !hasPerm('MUTATE_TABLES') },
-    { id: 'profiler', label: 'Data Profiler', icon: BarChart2, disabled: !isConfigured },
-    { id: 'quality', label: 'Data Quality', icon: ShieldCheck, disabled: !isConfigured },
-    { id: 'permissions', label: 'Data Permissions', icon: ShieldAlert, disabled: !isConfigured, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'catalog', label: 'Data Catalog', icon: BookOpen, disabled: !isConfigured, hide: !hasPerm('MANAGE_ORG') },
-  ].filter(item => !item.hide);
+  type NavItem = { id: string; label: string; icon: any; disabled?: boolean; hide?: boolean; badge?: number | string };
+  type Section = { key: string; title: string; items: NavItem[]; defaultClosed?: boolean };
 
-  const dataManagerActive = dataManagerItems.some(i => i.id === currentView);
-
-  const toolsItems = [
-    { id: 'database', label: 'Connect DB', icon: Database, hide: !hasPerm('MANAGE_ORG') },
-    { id: 'import', label: 'Import File', icon: FileUp, hide: !hasPerm('WRITE_DATA') },
-    { id: 'analytics', label: 'Advanced Analytics', icon: TrendingUp, disabled: !isConfigured, hide: !hasPerm('VIEW_ADVANCED') },
-    { id: 'streaming', label: 'Live Streams', icon: Activity, disabled: !isConfigured, hide: !hasPerm('WRITE_DATA') },
-    { id: 'sheets', label: 'Sheets Sync', icon: FileSpreadsheet, disabled: !isConfigured, title: 'Sync query results to Google Sheets' },
-    { id: 'integrations', label: 'Integrations', icon: Box, hide: !hasPerm('MANAGE_ORG') },
-  ].filter(item => !item.hide);
-
-  const adminItems = [
-    { id: 'security', label: 'Security & 2FA', icon: ShieldCheck },
-    { id: 'api-keys', label: 'API Keys', icon: KeyRound, hide: true }, // accessible via /api-keys directly; hidden from nav
-    // ── Org admin-only features (spec §3) ──────────────────────────────────
-    { id: 'business-profile', label: 'Business Profile', icon: Lightbulb, hide: !isOrgAdmin },
-    { id: 'data-access',      label: 'Access Requests',  icon: Lock,          hide: !isOrgAdmin },
-    { id: 'audit',            label: 'Audit Trail',      icon: ClipboardList, hide: !isOrgAdmin },
-    { id: 'sso',              label: 'SSO / SAML',       icon: KeyRound,      hide: !isOrgAdmin },
-    { id: 'cloud-storage',    label: 'Cloud Storage',    icon: CloudUpload,   hide: !isOrgAdmin },
-{ id: 'reports',          label: 'Reports',          icon: FileText, disabled: !isConfigured, hide: !hasPerm('VIEW_REPORTS') },
-    { id: 'scheduled',        label: 'Scheduled',        icon: Calendar, disabled: !isConfigured, hide: !isOrgAdmin },
-    { id: 'billing',          label: 'Usage & Billing',  icon: Activity,      hide: !isOrgAdmin },
-    { id: 'branding',         label: 'Branding',         icon: Settings,      hide: !isOrgAdmin },
-    { id: 'settings',         label: 'Invite Members',   icon: UserPlus,      hide: !isOrgAdmin },
-    { id: 'admin', label: 'Admin Console', icon: Shield, hide: !isOrgAdmin && !user?.is_superuser, badge: updateAvailable ? '!' : undefined },
-  ].filter(item => !item.hide);
+  const sections: Section[] = [
+    {
+      key: 'start', title: 'Start here',
+      items: [
+        { id: 'database', label: 'Connect DB', icon: Database, hide: isConfigured || !hasPerm('MANAGE_ORG') },
+        { id: 'import', label: 'Import File', icon: FileUp, hide: isConfigured || !hasPerm('WRITE_DATA') },
+      ],
+    },
+    {
+      key: 'home', title: 'Home',
+      items: [
+        { id: 'bi-overview', label: 'BI Overview', icon: Telescope },
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      ],
+    },
+    {
+      key: 'ask', title: 'Ask & Explore',
+      items: [
+        { id: 'query', label: 'AI Query', icon: MessageSquare, disabled: !isConfigured },
+        { id: 'investigations', label: 'Investigations', icon: FlaskConical, disabled: !isConfigured },
+        { id: 'insights', label: 'Insights', icon: Lightbulb, badge: unseenInsights > 0 ? unseenInsights : undefined },
+        { id: 'recommendations', label: 'Recommendations', icon: TrendingUp, disabled: !isConfigured },
+        { id: 'history', label: 'Query History', icon: History, disabled: !isConfigured },
+        { id: 'templates', label: 'Query Templates', icon: BookMarked, disabled: !isConfigured },
+      ],
+    },
+    {
+      key: 'monitor', title: 'Monitor & Decide',
+      items: [
+        { id: 'knowledge', label: 'Business Hub', icon: Compass, disabled: !isConfigured },
+        { id: 'alerts', label: 'Alerts', icon: Bell, disabled: !isConfigured, badge: unseenAlerts > 0 ? unseenAlerts : undefined },
+        { id: 'boards', label: 'Custom Boards', icon: LayoutGrid, disabled: !isConfigured },
+        { id: 'reports', label: 'Reports', icon: FileText, disabled: !isConfigured, hide: !hasPerm('VIEW_REPORTS') },
+        { id: 'scheduled', label: 'Scheduled', icon: Calendar, disabled: !isConfigured, hide: !isOrgAdmin },
+        { id: 'notebook', label: 'Notebook', icon: NotebookPen, disabled: !isConfigured },
+      ],
+    },
+    {
+      key: 'data', title: 'Data',
+      items: [
+        { id: 'database', label: 'Connect DB', icon: Database, hide: !isConfigured || !hasPerm('MANAGE_ORG') },
+        { id: 'import', label: 'Import File', icon: FileUp, hide: !isConfigured || !hasPerm('WRITE_DATA') },
+        { id: 'management', label: 'Data Manager', icon: Box, disabled: !isConfigured, hide: !hasPerm('WRITE_DATA') && !hasPerm('MUTATE_TABLES') },
+        { id: 'transform', label: 'AI Transform', icon: Wand2, disabled: !isConfigured, hide: !hasPerm('MUTATE_TABLES') },
+        { id: 'profiler', label: 'Data Profiler', icon: BarChart2, disabled: !isConfigured },
+        { id: 'quality', label: 'Data Quality', icon: ShieldCheck, disabled: !isConfigured },
+        { id: 'catalog', label: 'Data Catalog', icon: BookOpen, disabled: !isConfigured, hide: !hasPerm('MANAGE_ORG') },
+        { id: 'schema', label: 'Schema Diagram', icon: Network, disabled: !isConfigured },
+      ],
+    },
+    {
+      key: 'more', title: 'More tools', defaultClosed: true,
+      items: [
+        { id: 'analytics', label: 'Advanced Analytics', icon: TrendingUp, disabled: !isConfigured, hide: !hasPerm('VIEW_ADVANCED') },
+        { id: 'streaming', label: 'Live Streams', icon: Activity, disabled: !isConfigured, hide: !hasPerm('WRITE_DATA') },
+        { id: 'sheets', label: 'Sheets Sync', icon: FileSpreadsheet, disabled: !isConfigured },
+        { id: 'integrations', label: 'Integrations', icon: Box, hide: !hasPerm('MANAGE_ORG') },
+      ],
+    },
+    {
+      key: 'settings', title: 'Settings & Admin', defaultClosed: true,
+      items: [
+        { id: 'business-profile', label: 'Business Profile', icon: Building2, hide: !isOrgAdmin },
+        { id: 'branding', label: 'Branding', icon: Settings, hide: !isOrgAdmin },
+        { id: 'settings', label: 'Invite Members', icon: UserPlus, hide: !isOrgAdmin },
+        { id: 'permissions', label: 'Data Permissions', icon: ShieldAlert, disabled: !isConfigured, hide: !hasPerm('MANAGE_ORG') },
+        { id: 'data-access', label: 'Access Requests', icon: Lock, hide: !isOrgAdmin },
+        { id: 'security', label: 'Security & 2FA', icon: ShieldCheck },
+        { id: 'sso', label: 'SSO / SAML', icon: KeyRound, hide: !isOrgAdmin },
+        { id: 'audit', label: 'Audit Trail', icon: ClipboardList, hide: !isOrgAdmin },
+        { id: 'billing', label: 'Usage & Billing', icon: Activity, hide: !isOrgAdmin },
+        { id: 'cloud-storage', label: 'Cloud Storage', icon: CloudUpload, hide: !isOrgAdmin },
+        { id: 'admin', label: 'Admin Console', icon: Shield, hide: !isOrgAdmin && !user?.is_superuser, badge: updateAvailable ? '!' : undefined },
+      ],
+    },
+  ]
+    .map(s => ({ ...s, items: (s.items as NavItem[]).filter(i => !i.hide) }))
+    .filter(s => s.items.length > 0);
 
   // Shared nav button — works in both expanded and collapsed modes
   const NavBtn = ({
@@ -281,135 +307,39 @@ export function Sidebar({
       )}
 
       {/* Navigation */}
-      <div className="flex-1 overflow-y-auto py-4 space-y-6 scrollbar-hide">
-
-        {/* Core */}
-        <div>
-          {!collapsed && <h2 className="px-5 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-2">Main</h2>}
-          <nav className={`space-y-0.5 ${collapsed ? 'px-1.5' : 'px-3'}`}>
-            {navItems.map((item) => (
-              <NavBtn key={item.id} {...item} />
-            ))}
-          </nav>
-        </div>
-
-        {/* Query group */}
-        <div>
-          {!collapsed && <h2 className="px-5 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-2">Query</h2>}
-          <nav className={`space-y-0.5 ${collapsed ? 'px-1.5' : 'px-3'}`}>
-            {collapsed ? (
-              // In collapsed mode: show main query icon, navigate to query
-              <NavBtn id="query" label="AI Query" icon={MessageSquare} disabled={!isConfigured} />
-            ) : (
-              <>
-                <button
-                  onClick={() => setQueryGroupOpen(o => !o)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all relative group ${
-                    queryGroupActive ? 'bg-blue-600/10 text-white font-semibold' : 'hover:bg-slate-800/50 hover:text-white'
-                  }`}
-                >
-                  {queryGroupActive && <div className="absolute left-0 w-1 h-6 bg-blue-500 rounded-r-full" />}
-                  <MessageSquare size={20} className={queryGroupActive ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'} />
-                  <span className="text-[13px] flex-1 text-left">AI Query</span>
-                  <ChevronRight size={14} className={`text-slate-500 transition-transform duration-200 ${queryGroupOpen ? 'rotate-90' : ''}`} />
-                </button>
-
-                {queryGroupOpen && (
-                  <div className="ml-3 pl-3 border-l border-slate-700/50 space-y-0.5 mt-0.5">
-                    {queryGroupItems.map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => !item.disabled && onNavigate(item.id)}
-                        disabled={item.disabled}
-                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all relative group ${
-                          currentView === item.id
-                            ? 'bg-blue-600/10 text-white font-semibold'
-                            : item.disabled
-                              ? 'opacity-40 cursor-not-allowed'
-                              : 'hover:bg-slate-800/50 hover:text-white'
-                        }`}
-                      >
-                        {currentView === item.id && <div className="absolute left-0 w-1 h-5 bg-blue-500 rounded-r-full" />}
-                        <item.icon size={16} className={currentView === item.id ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'} />
-                        <span className="text-[12px]">{item.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </nav>
-        </div>
-
-        {/* Data Manager group */}
-        {dataManagerItems.length > 0 && (
-          <div>
-            {!collapsed && <h2 className="px-5 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-2">Data</h2>}
-            <nav className={`space-y-0.5 ${collapsed ? 'px-1.5' : 'px-3'}`}>
+      <div className="flex-1 overflow-y-auto py-4 space-y-4 scrollbar-hide">
+        {sections.map((section) => {
+          const hasActive = section.items.some(i => i.id === currentView);
+          const badgeTotal = section.items.reduce((n, i) => n + (typeof i.badge === 'number' ? i.badge : i.badge ? 1 : 0), 0);
+          const stored = closedSections[section.key];
+          const closed = hasActive ? false : stored !== undefined ? stored : !!section.defaultClosed;
+          return (
+            <div key={section.key}>
               {collapsed ? (
-                <NavBtn id="management" label="Data Manager" icon={FolderOpen} disabled={!isConfigured} />
+                <div className="mx-3 mb-1 border-t border-slate-800" />
               ) : (
-                <>
-                  <button
-                    onClick={() => setDataManagerOpen(o => !o)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all relative group ${
-                      dataManagerActive ? 'bg-blue-600/10 text-white font-semibold' : 'hover:bg-slate-800/50 hover:text-white'
-                    }`}
-                  >
-                    {dataManagerActive && <div className="absolute left-0 w-1 h-6 bg-blue-500 rounded-r-full" />}
-                    <FolderOpen size={20} className={dataManagerActive ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'} />
-                    <span className="text-[13px] flex-1 text-left">Data Manager</span>
-                    <ChevronRight size={14} className={`text-slate-500 transition-transform duration-200 ${dataManagerOpen ? 'rotate-90' : ''}`} />
-                  </button>
-
-                  {dataManagerOpen && (
-                    <div className="ml-3 pl-3 border-l border-slate-700/50 space-y-0.5 mt-0.5">
-                      {dataManagerItems.map((item) => (
-                        <button
-                          key={item.id}
-                          onClick={() => !item.disabled && onNavigate(item.id)}
-                          disabled={item.disabled}
-                          className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all relative group ${
-                            currentView === item.id
-                              ? 'bg-blue-600/10 text-white font-semibold'
-                              : item.disabled
-                                ? 'opacity-40 cursor-not-allowed'
-                                : 'hover:bg-slate-800/50 hover:text-white'
-                          }`}
-                        >
-                          {currentView === item.id && <div className="absolute left-0 w-1 h-5 bg-blue-500 rounded-r-full" />}
-                          <item.icon size={16} className={currentView === item.id ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'} />
-                          <span className="text-[12px]">{item.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </>
+                <button
+                  onClick={() => toggleSection(section.key, !closed)}
+                  className="w-full flex items-center gap-2 px-5 mb-1 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 hover:text-slate-300 transition-colors"
+                  aria-expanded={!closed}
+                >
+                  <span className="flex-1 text-left">{section.title}</span>
+                  {closed && badgeTotal > 0 && <span className="size-1.5 rounded-full bg-blue-500" />}
+                  <ChevronRight size={12} className={`transition-transform duration-200 ${closed ? '' : 'rotate-90'}`} />
+                </button>
               )}
-            </nav>
-          </div>
-        )}
-
-        {/* Tools */}
-        <div>
-          {!collapsed && <h2 className="px-5 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-2">Tools</h2>}
-          <nav className={`space-y-0.5 ${collapsed ? 'px-1.5' : 'px-3'}`}>
-            {toolsItems.map((item) => (
-              <NavBtn key={item.id} id={item.id} label={item.label} icon={item.icon} disabled={item.disabled} />
-            ))}
-          </nav>
-        </div>
-
-        {/* Admin */}
-        <div>
-          {!collapsed && <h2 className="px-5 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-2">Admin</h2>}
-          <nav className={`space-y-0.5 ${collapsed ? 'px-1.5' : 'px-3'}`}>
-            {adminItems.map((item) => (
-              <NavBtn key={item.id} id={item.id} label={item.label} icon={item.icon} disabled={item.disabled} badge={item.badge} />
-            ))}
-          </nav>
-        </div>
+              {(collapsed || !closed) && (
+                <nav className={`space-y-0.5 ${collapsed ? 'px-1.5' : 'px-3'}`}>
+                  {section.items.map((item) => (
+                    <NavBtn key={item.id} id={item.id} label={item.label} icon={item.icon} disabled={item.disabled} badge={item.badge} />
+                  ))}
+                </nav>
+              )}
+            </div>
+          );
+        })}
       </div>
+
 
       {/* Footer */}
       <div className={`border-t border-slate-800 shrink-0 ${collapsed ? 'p-2 space-y-2' : 'p-4 space-y-3'}`}>
