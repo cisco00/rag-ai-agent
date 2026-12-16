@@ -26,24 +26,24 @@ jobs:
           pip install pyinstaller
       - name: Build backend exe
         run: python desktop/build-backend.py
-      - name: Start the exe like the desktop shell does
+      - name: Start the exe like the desktop shell does, then check it
         shell: pwsh
         run: |
           $exe = Get-ChildItem desktop/src-tauri/binaries/vantage-backend-*.exe | Select-Object -First 1
           Write-Host "Exe: $($exe.FullName) ($([math]::Round($exe.Length/1MB,1)) MB)"
           New-Item -ItemType Directory -Force -Path run | Out-Null
           $env:PORT = "8765"; $env:HOST = "127.0.0.1"; $env:ENVIRONMENT = "desktop"
-          $env:LLM_API_KEY = ""; $env:VELA_DATA_DIR = "$PWD\run"
-          Start-Process -FilePath $exe.FullName -WorkingDirectory "$PWD\run" `
+          $env:VELA_DATA_DIR = "$PWD\run"
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory "$PWD\run" -PassThru `
             -RedirectStandardOutput run\out.log -RedirectStandardError run\err.log
-      - name: Wait for health and check endpoints
-        shell: pwsh
-        run: |
           $ok = $false
-          for ($i = 0; $i -lt 60; $i++) {
+          for ($i = 0; $i -lt 90; $i++) {
+            if ($p.HasExited) { Write-Host "Backend exited early with code $($p.ExitCode)"; break }
             try { $h = Invoke-RestMethod http://127.0.0.1:8765/health -TimeoutSec 3; $ok = $true; break }
             catch { Start-Sleep -Seconds 2 }
           }
+          Write-Host "--- out.log"; Get-Content run\out.log -Tail 40 -ErrorAction SilentlyContinue
+          Write-Host "--- err.log"; Get-Content run\err.log -Tail 60 -ErrorAction SilentlyContinue
           if (-not $ok) { Write-Host "Backend never became healthy"; exit 1 }
           Write-Host "health: $($h | ConvertTo-Json -Compress)"
           $s = Invoke-RestMethod http://127.0.0.1:8765/api/setup/status
@@ -52,15 +52,9 @@ jobs:
           if (-not $s.needs_setup) { Write-Host "needs_setup should be true without a key (wizard must show)"; exit 1 }
           $d = Invoke-RestMethod http://127.0.0.1:8765/api/desktop/status
           Write-Host "desktop/status: $($d | ConvertTo-Json -Compress)"
-          # protected routes must reject anonymous calls
           try { Invoke-RestMethod http://127.0.0.1:8765/schema -TimeoutSec 5; Write-Host "anonymous /schema should not succeed"; exit 1 }
           catch { Write-Host "anonymous /schema rejected: $($_.Exception.Response.StatusCode.value__)" }
-      - name: Show backend logs
-        if: always()
-        shell: pwsh
-        run: |
-          Get-Content run\out.log -Tail 60 -ErrorAction SilentlyContinue
-          Get-Content run\err.log -Tail 60 -ErrorAction SilentlyContinue
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
