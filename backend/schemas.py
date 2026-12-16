@@ -68,6 +68,7 @@ class QueryRequest(BaseModel):
     verify_only: bool = False
     confirmed_sql: Optional[str] = None
     use_file: bool = False
+    force_refresh: bool = False      # skip a reusable verified answer and re-run on current data
     # Cross-database federation: IDs of additional DataSource records to join
     secondary_source_ids: Optional[List[int]] = None
 

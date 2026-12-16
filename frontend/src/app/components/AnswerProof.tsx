@@ -10,12 +10,13 @@ export interface Provenance {
   segments_used: { name: string; condition: string; table: string }[];
   generated_at: string;
   verification: { verified_by: string; verified_at: string; note: string | null } | null;
+  reused?: boolean;
 }
 
 /** Data-quality warnings + "show your work" + verified-by marker for one AI answer. */
 export function AnswerProof({
-  notes, provenance, queryId, canVerify,
-}: { notes?: string[]; provenance?: Provenance | null; queryId?: string; canVerify: boolean }) {
+  notes, provenance, queryId, canVerify, onRunFresh,
+}: { notes?: string[]; provenance?: Provenance | null; queryId?: string; canVerify: boolean; onRunFresh?: () => void }) {
   const [open, setOpen] = useState(false);
   const [verification, setVerification] = useState(provenance?.verification ?? null);
   const [busy, setBusy] = useState(false);
@@ -37,6 +38,13 @@ export function AnswerProof({
         <div role="note" className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-gray-900">
           <AlertTriangle className="size-4 mt-0.5 shrink-0 text-amber-700" aria-hidden />
           <div><b>Check the data behind this answer</b><ul className="list-disc ml-4 mt-0.5">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul></div>
+        </div>
+      )}
+      {provenance?.reused && (
+        <div role="note" className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-gray-900">
+          <BadgeCheck className="size-4 text-blue-700" aria-hidden />
+          <span>Reused the answer <b>{provenance.verification?.verified_by}</b> verified on {provenance.verification ? new Date(provenance.verification.verified_at).toLocaleString() : ''}. The data may have changed since.</span>
+          {onRunFresh && <button onClick={onRunFresh} className="px-2.5 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700">Run again with fresh data</button>}
         </div>
       )}
       {verification && (

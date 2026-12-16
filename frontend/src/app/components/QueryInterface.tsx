@@ -416,7 +416,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
     }
   };
 
-  const executeQuery = async (queryText: string) => {
+  const executeQuery = async (queryText: string, forceRefresh = false) => {
     if (!queryText.trim() || isLoading) return;
 
     const userMessage: Message = {
@@ -448,6 +448,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
         query: queryText,
         session_id: activeSessionId,
         ...(selectedSourceIds.length > 0 ? { secondary_source_ids: selectedSourceIds } : {}),
+        ...(forceRefresh ? { force_refresh: true } : {}),
       });
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
@@ -1000,7 +1001,8 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
                   )}
 
                   {message.role === 'assistant' && (message.dataNotes?.length || message.provenance) && (
-                    <AnswerProof notes={message.dataNotes} provenance={message.provenance} queryId={message.queryId} canVerify={user?.role !== 'viewer'} />
+                    <AnswerProof notes={message.dataNotes} provenance={message.provenance} queryId={message.queryId} canVerify={user?.role !== 'viewer'}
+                      onRunFresh={message.originalQuery ? () => executeQuery(message.originalQuery as string, true) : undefined} />
                   )}
 
                   {message.role === 'assistant' && (

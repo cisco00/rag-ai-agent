@@ -420,3 +420,91 @@ def decision_verdict(baseline: float, outcome: float, expected: Optional[str], t
     moved_up = change_pct > 0
     wanted_up = (expected or "up") == "up"
     return "worked" if moved_up == wanted_up else "worse"
+
+
+# ── Reuse of human-verified answers ───────────────────────────────────────────
+# Same question, same answer: when a person has verified an answer, a repeat of the
+# exact question gets that answer back (clearly labelled) instead of a fresh AI run.
+
+import os
+
+
+def normalize_question(q: str) -> str:
+    q = re.sub(r"\s+", " ", (q or "").strip().lower())
+    return q.rstrip("?.! ")
+
+
+def _aware(d: Optional[datetime]) -> Optional[datetime]:
+    if d is None:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def verified_ttl_hours() -> float:
+    try:
+        return float(os.getenv("VERIFIED_ANSWER_TTL_HOURS", "24"))
+    except ValueError:
+        return 24.0
+
+
+def find_verified_answer(org_id: int, question: str, ttl_hours: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """
+    A verified answer to exactly this question that is still fresh and still consistent with the
+    organisation's current definitions. None when there isn't one (or caching is switched off).
+    """
+    ttl = verified_ttl_hours() if ttl_hours is None else ttl_hours
+    key = normalize_question(question)
+    if ttl <= 0 or not key:
+        return None
+    from models import QueryHistory
+    now = _now()
+    with session() as db:
+        vers = (db.query(AnswerVerification).filter_by(org_id=org_id)
+                  .order_by(AnswerVerification.verified_at.desc()).limit(200).all())
+        # definitions changed after verification => the answer may mean something else now
+        latest_def = None
+        for model, col in ((GlossaryTerm, "updated_at"), (Segment, "created_at")):
+            row = db.query(model).filter_by(org_id=org_id).order_by(getattr(model, col).desc()).first()
+            if row is not None:
+                d = _aware(getattr(row, col))
+                latest_def = d if latest_def is None or d > latest_def else latest_def
+        for v in vers:
+            verified_at = _aware(v.verified_at)
+            if verified_at is None or (now - verified_at).total_seconds() > ttl * 3600:
+                continue
+            if latest_def is not None and latest_def > verified_at:
+                continue
+            h = db.query(QueryHistory).filter_by(id=v.history_id, org_id=org_id).first()
+            if not h or not h.response or normalize_question(h.query) != key:
+                continue
+            return {"history_id": h.id, "text": h.response, "visualization": h.get_visualization(),
+                    "sql_query": h.sql_query, "verified_by": v.verified_by,
+                    "verified_at": verified_at.isoformat(), "note": v.note}
+    return None
+
+
+def cached_answer_for(org, user: dict, question: str, *, has_history: bool, verify_only: bool,
+                      confirmed_sql: Optional[str], force_refresh: bool) -> Optional[Dict[str, Any]]:
+    """Return a reusable verified answer for this request, or None. Never raises."""
+    try:
+        if force_refresh or has_history or verify_only or confirmed_sql:
+            return None
+        oid = org_id_of(org)
+        # An answer produced for one user must never be served to someone with data-access limits.
+        from data_permissions import _get_active_rules, ensure_permission_tables
+        ensure_permission_tables()
+        if _get_active_rules(oid, (user or {}).get("role", "viewer"), (user or {}).get("id", 0)):
+            return None
+        hit = find_verified_answer(oid, question)
+        if not hit:
+            return None
+        hit["provenance"] = {
+            "sql": hit["sql_query"], "tables": [], "row_count": None, "definitions_used": [],
+            "segments_used": [], "generated_at": hit["verified_at"],
+            "verification": {"verified_by": hit["verified_by"], "verified_at": hit["verified_at"], "note": hit["note"]},
+            "reused": True,
+        }
+        return hit
+    except Exception as exc:
+        logger.warning("verified-answer lookup failed (non-fatal): %s", exc)
+        return None

@@ -273,6 +273,28 @@ async def process_corrections(org=Depends(get_current_org),
     return {"status": "success", "learned_rules_count": count}
 
 
+async def _reusable_answer(request, org, user):
+    """A verified answer for this exact question, if reusing it is allowed (see knowledge.cached_answer_for)."""
+    from knowledge import cached_answer_for
+    try:
+        has_history = bool(request.history) or bool(
+            request.session_id and await run_in_threadpool(get_chat_history, request.session_id))
+    except Exception:
+        has_history = True       # cannot tell => treat as a follow-up and run fresh
+    hit = await run_in_threadpool(
+        cached_answer_for, org, user, request.query, has_history=has_history,
+        verify_only=request.verify_only, confirmed_sql=request.confirmed_sql,
+        force_refresh=request.force_refresh)
+    if hit and request.session_id:
+        try:
+            add_chat_message(request.session_id, "user", request.query)
+            add_chat_message(request.session_id, "assistant", hit["text"], visualization=hit["visualization"],
+                             sql_query=hit["sql_query"], query_id=hit["history_id"])
+        except Exception as exc:
+            logger.warning("could not store reused answer in the chat: %s", exc)
+    return hit
+
+
 @router.post("/query", response_model=QueryResponse)
 async def execute_query(request: QueryRequest, org=Depends(get_current_org), user=Depends(get_current_user)):
     conn_str = get_org_connection_string(org, prefer_file_db=request.use_file)
@@ -280,6 +302,15 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
         raise HTTPException(status_code=400, detail="No database configured.")
     
     schema_summary = get_cached_schema_summary(conn_str)
+
+    # ── Reuse a human-verified answer to the exact same question ──────────────
+    _reuse = await _reusable_answer(request, org, user)
+    if _reuse:
+        return QueryResponse(
+            query=request.query, response=_reuse["text"], visualization=_reuse["visualization"],
+            status="success", sql_query=_reuse["sql_query"], query_id=_reuse["history_id"],
+            provenance=_reuse["provenance"],
+        )
 
     # ── Three-layer context assembly (Layer 1 + Layer 2 hooks + Layer 3) ────────
     from config import get_agent_config
@@ -473,6 +504,17 @@ async def stream_query(request: QueryRequest, org=Depends(get_current_org), user
         raise HTTPException(status_code=400, detail="No database configured.")
 
     schema_summary = get_cached_schema_summary(conn_str)
+
+    # ── Reuse a human-verified answer to the exact same question ──────────────
+    _reuse = await _reusable_answer(request, org, user)
+    if _reuse:
+        async def _cached_events():
+            result = {"text": _reuse["text"], "visualization": _reuse["visualization"], "status": "success",
+                      "sql_query": _reuse["sql_query"], "query_id": _reuse["history_id"],
+                      "provenance": _reuse["provenance"], "thinking_process": [], "data_notes": []}
+            yield f"data: {json.dumps({'type': 'done', 'result': result}, default=str)}\n\n"
+        return StreamingResponse(_cached_events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     # ── Three-layer context assembly (Layer 1 + Layer 2 hooks + Layer 3) ────────
     from config import get_agent_config
