@@ -1,3 +1,4 @@
+import { AnswerProof, Provenance } from './AnswerProof';
 import { useState, useEffect, useRef } from 'react';
 import {
   BarChart3,
@@ -151,6 +152,8 @@ interface Message {
   sqlQuery?: string;
   originalQuery?: string;
   thinkingProcess?: any[];
+  dataNotes?: string[];
+  provenance?: Provenance | null;
 }
 
 export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavigate, user }: QueryInterfaceProps) {
@@ -517,6 +520,8 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
         originalQuery: queryText,
         isSaved: false,
         thinkingProcess: finalResult.thinking_process || thinkingSteps,
+        dataNotes: finalResult.data_notes || undefined,
+        provenance: finalResult.provenance || null,
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
@@ -541,6 +546,8 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
           originalQuery: queryText,
           isSaved: false,
           thinkingProcess: response.thinking_process,
+          dataNotes: response.data_notes || undefined,
+          provenance: response.provenance || null,
         };
         setMessages((prev) => [...prev, assistantMessage]);
       } catch (fallbackErr: any) {
@@ -990,6 +997,10 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
                         </div>
                       </details>
                     </div>
+                  )}
+
+                  {message.role === 'assistant' && (message.dataNotes?.length || message.provenance) && (
+                    <AnswerProof notes={message.dataNotes} provenance={message.provenance} queryId={message.queryId} canVerify={user?.role !== 'viewer'} />
                   )}
 
                   {message.role === 'assistant' && (

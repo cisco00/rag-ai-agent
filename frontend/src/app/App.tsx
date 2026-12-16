@@ -68,6 +68,7 @@ const BusinessProfileSetup = lazy_(() => import('./components/BusinessProfileSet
 const NotificationCenter  = lazy(() => import('./components/NotificationCenter').then(m => ({ default: m.default })));
 const ApiKeyManager       = lazy_(() => import('./components/ApiKeyManager'),      'ApiKeyManager');
 const BIOverview          = lazy_(() => import('./components/BIOverview'),         'BIOverview');
+const KnowledgeHub        = lazy_(() => import('./components/KnowledgeHub'),       'KnowledgeHub');
 const InvestigationsCenter = lazy_(() => import('./components/InvestigationsCenter'), 'InvestigationsCenter');
 const RecommendationsCenter = lazy_(() => import('./components/RecommendationsCenter'), 'RecommendationsCenter');
 import { api, clearSession, getApiKey, getAccessToken, isDesktopMode } from '../lib/api';
@@ -128,7 +129,7 @@ type View = 'dashboard' | 'database' | 'management' | 'import' | 'query' | 'repo
   'scheduled' | 'transform' | 'analytics' | 'streaming' | 'settings' | 'branding' |
   'insights' | 'alerts' | 'boards' | 'profiler' | 'about' | 'admin' | 'integrations' | 'billing' |
   'history' | 'templates' | 'schema' | 'sheets' | 'security' | 'permissions' | 'audit' | 'sso' | 'cloud-storage' | 'catalog' | 'quality' | 'notebook' | 'data-access' | 'business-profile' | 'setup' | 'api-keys' |
-  'bi-overview' | 'investigations' | 'recommendations';
+  'bi-overview' | 'investigations' | 'recommendations' | 'knowledge';
 
 // What unauthenticated visitors see
 type PublicScreen = 'landing' | 'auth' | 'about';
@@ -596,6 +597,7 @@ export default function App() {
           {currentView === 'insights' && (!desktop || !license || license.hasFeature('insights') ? <Insights /> : <FeatureLockedMessage feature="Insights" />)}
           {currentView === 'bi-overview' && <BIOverview onNavigate={(v) => setCurrentView(v as View)} />}
           {currentView === 'investigations' && <InvestigationsCenter />}
+          {currentView === 'knowledge' && <KnowledgeHub />}
           {currentView === 'recommendations' && <RecommendationsCenter />}
           {currentView === 'alerts' && <AlertsManager apiKey={apiKey!} />}
           {currentView === 'boards' && <DashboardsView apiKey={apiKey!} user={user} />}

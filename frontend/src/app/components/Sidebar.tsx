@@ -4,6 +4,7 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import {
   LayoutDashboard,
+  Compass,
   Database,
   FileUp,
   MessageSquare,
@@ -101,6 +102,7 @@ export function Sidebar({
     { id: 'insights', label: 'Insights', icon: Lightbulb, badge: unseenInsights > 0 ? unseenInsights : undefined },
     { id: 'investigations', label: 'Investigations', icon: FlaskConical, disabled: !isConfigured },
     { id: 'recommendations', label: 'Recommendations', icon: TrendingUp, disabled: !isConfigured },
+    { id: 'knowledge', label: 'Business Hub', icon: Compass, disabled: !isConfigured },
     { id: 'boards', label: 'Dashboards', icon: LayoutGrid, disabled: !isConfigured },
     { id: 'alerts', label: 'Alerts', icon: Bell, disabled: !isConfigured, badge: unseenAlerts > 0 ? unseenAlerts : undefined },
     { id: 'notebook', label: 'Notebook', icon: NotebookPen, disabled: !isConfigured },
