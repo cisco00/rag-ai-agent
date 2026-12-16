@@ -296,6 +296,8 @@ def get_db_tools(db: DatabaseManager, tables: Optional[List[str]] = None) -> Tup
         try:
             df     = db.get_table_data(table_name)
             result = calculate_correlation(df, columns, method)
+            if isinstance(result, dict) and df.attrs.get("truncated"):
+                result["note"] = (f"Table is very large; correlation used the first {len(df):,} rows only.")
             if "error" not in result:
                 logger.info("Correlation calculation successful")
             return result

@@ -59,6 +59,8 @@ def perform_forecast(
     except Exception as e:
         return {"error": f"Data preparation failed: {e}"}
 
+    df = df.sort_values(date_col)
+
     if df.empty:
         return {"error": "No valid data points after cleaning (check date/value formats)"}
 

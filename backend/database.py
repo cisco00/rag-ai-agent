@@ -8,6 +8,7 @@ logging, connection pooling, and retry logic for database operations.
 from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.exc import SQLAlchemyError, OperationalError, DatabaseError as SQLDatabaseError
 from sqlalchemy.engine import Engine
+import os
 from typing import List, Dict, Any, Optional, Set, Tuple
 from contextlib import contextmanager
 import re
@@ -623,12 +624,17 @@ class DatabaseManager:
             
         return flat_df
 
-    def get_table_data(self, table_name: str) -> Any:
+    def get_table_data(self, table_name: str, max_rows: Optional[int] = None) -> Any:
         """
-        Get all data from a table as a pandas DataFrame.
-        
+        Get data from a table as a pandas DataFrame.
+
+        Reads at most ``max_rows`` rows (default env MAX_ANALYSIS_ROWS, 500000)
+        so a huge table cannot exhaust memory. ``df.attrs["truncated"]`` is
+        True when the table had more rows than were read.
+
         Args:
             table_name: Table name
+            max_rows: Row cap (None = env default; 0 = no cap)
             
         Returns:
             pandas DataFrame
@@ -646,7 +652,22 @@ class DatabaseManager:
                 flt = table_filter(self.row_policies, safe_table)
                 if flt:
                     query += f" WHERE {flt}"
-            return pd.read_sql(query, self.engine)
+            if max_rows is None:
+                try:
+                    max_rows = int(os.getenv("MAX_ANALYSIS_ROWS", "500000"))
+                except ValueError:
+                    max_rows = 500000
+            if max_rows and max_rows > 0:
+                df = pd.read_sql(f"{query} LIMIT {int(max_rows) + 1}", self.engine)
+                truncated = len(df) > max_rows
+                if truncated:
+                    df = df.iloc[:max_rows].copy()
+                    logger.warning(f"{safe_table}: capped at {max_rows} rows for analysis")
+                df.attrs["truncated"] = truncated
+                return df
+            df = pd.read_sql(query, self.engine)
+            df.attrs["truncated"] = False
+            return df
             
         except Exception as e:
             logger.error(f"Error fetching table data: {e}", exc_info=True)

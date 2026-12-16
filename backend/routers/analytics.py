@@ -79,7 +79,7 @@ async def get_forecast(request: ForecastRequest, org=Depends(get_current_org),
         tbl = _safe_identifier(request.table_name)
         date_col = _safe_identifier(request.date_column)
         val_col = _safe_identifier(request.value_column)
-        query = f"SELECT {date_col}, {val_col} FROM {tbl} LIMIT 10000"
+        query = f"SELECT {date_col}, {val_col} FROM {tbl} ORDER BY {date_col} DESC LIMIT 10000"
         # Offload blocking SQL read
         df = await run_in_threadpool(pd.read_sql, query, db_manager.get_engine())
         db_manager.close()
