@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate all Tauri-required icon files for Vantage AI.
+"""Generate all Tauri-required icon files for Vela.
 
 Creates a simple gradient 'V' logo in all required sizes and formats.
 Requires: pip install Pillow
@@ -19,7 +19,7 @@ except ImportError:
 
 
 def create_logo(size):
-    """Create a simple Vantage AI logo at the given size."""
+    """Create a simple Vela logo at the given size."""
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
@@ -121,7 +121,7 @@ def main():
         "128x128@2x.png": 256,
     }
 
-    print("Generating Vantage AI icons...")
+    print("Generating Vela icons...")
 
     # Generate PNGs
     generated_images = {}

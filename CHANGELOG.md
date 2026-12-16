@@ -6,6 +6,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ---
 
+## [2.7.0] — 2026-12-17
+
+### Added
+- **Business Hub** — shared business definitions, saved segments, goals with daily checks, decision log, what-if planner and data-health report. Forms use table dropdowns and plain English; Vela writes and tests the SQL.
+- **Verified answers** — mark an answer as verified; repeated questions reuse it until definitions change.
+- **Row-level data access** enforced in the database layer for AI queries.
+- **Personal-data masking** before data reaches the AI provider.
+- **Company header** (name, address, contact) on PDF and PowerPoint exports.
+- **Sidebar regrouped** by task (Start here, Home, Ask & Explore, Monitor & Decide, Data, More tools, Settings & Admin).
+- **Desktop app renamed to Vela.**
+
+### Changed
+- Uploaded files are saved to the Vela platform store by default; saving to a connected database needs explicit consent (enforced on the server).
+- Large tables are capped for analysis (`MAX_ANALYSIS_ROWS`, default 500,000); forecasts use the most recent data.
+- Model fallback also covers overload errors and other providers.
+
+### Fixed
+- Desktop bundle now includes sqlglot dialects.
+- Stale-chunk crash after a redeploy (auto-reload once).
+
+---
+
 ## [2.6.0] — 2026-07-30
 
 ### Added

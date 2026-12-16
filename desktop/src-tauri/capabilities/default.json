@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for Vantage AI desktop app",
+  "description": "Default capabilities for Vela desktop app",
   "windows": ["main"],
   "permissions": [
     "core:default",

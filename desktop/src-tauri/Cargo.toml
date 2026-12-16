@@ -1,9 +1,9 @@
 [package]
 name = "vantage-ai-desktop"
-version = "2.6.0"
+version = "2.7.0"
 edition = "2021"
-description = "Vantage AI — AI-powered analytics desktop application"
-authors = ["Vantage AI"]
+description = "Vela — AI-powered analytics desktop application"
+authors = ["Vela"]
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }

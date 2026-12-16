@@ -132,9 +132,9 @@ jobs:
         with:
           projectPath: desktop
           tagName: ${{ github.ref_name }}
-          releaseName: 'Vantage AI ${{ github.ref_name }}'
+          releaseName: 'Vela ${{ github.ref_name }}'
           releaseBody: |
-            ## Vantage AI ${{ github.ref_name }} (Beta)
+            ## Vela ${{ github.ref_name }} (Beta)
 
             This is a beta release for testing purposes.
 

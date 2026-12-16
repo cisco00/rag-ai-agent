@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Vantage AI backend into a standalone executable using PyInstaller.
+"""Build the Vela backend into a standalone executable using PyInstaller.
 
 Usage:
     python desktop/build-backend.py
@@ -34,7 +34,7 @@ def get_tauri_target_triple():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build Vantage AI backend binary")
+    parser = argparse.ArgumentParser(description="Build Vela backend binary")
     parser.add_argument(
         "--target",
         help="Override the target triple (e.g. x86_64-apple-darwin). "
@@ -53,7 +53,7 @@ def main():
     output_name = f"vantage-backend-{target_triple}{ext}"
 
     print("=" * 50)
-    print(f"  Building Vantage AI backend")
+    print(f"  Building Vela backend")
     print(f"  Target:  {target_triple}")
     print(f"  Output:  {os.path.join(output_dir, output_name)}")
     print("=" * 50)

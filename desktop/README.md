@@ -1,4 +1,4 @@
-# Vantage AI — Desktop App
+# Vela — Desktop App
 
 Standalone desktop application built with [Tauri v2](https://v2.tauri.app/). Users download a single installer — no Docker, Python, or terminal required.
 
@@ -61,9 +61,9 @@ npx tauri build
 ```
 
 Installers are output to `desktop/src-tauri/target/release/bundle/`:
-- **Windows**: `msi/Vantage AI_2.6.0_x64_en-US.msi`
-- **macOS**: `dmg/Vantage AI.dmg`
-- **Linux**: `deb/vantage-ai_2.6.0_amd64.deb` and `appimage/Vantage AI.AppImage`
+- **Windows**: `msi/Vela_2.6.0_x64_en-US.msi`
+- **macOS**: `dmg/Vela.dmg`
+- **Linux**: `deb/vantage-ai_2.6.0_amd64.deb` and `appimage/Vela.AppImage`
 
 ## Development
 

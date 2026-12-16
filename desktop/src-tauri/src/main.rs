@@ -105,7 +105,7 @@ fn main() {
                 let loading_html = format!(r#"
                     data:text/html,<!DOCTYPE html>
                     <html>
-                    <head><meta charset="utf-8"><title>Vantage AI</title>
+                    <head><meta charset="utf-8"><title>Vela</title>
                     <style>
                         * {{ margin:0; padding:0; box-sizing:border-box; }}
                         body {{
@@ -133,7 +133,7 @@ fn main() {
                     </style>
                     </head>
                     <body>
-                        <div class="logo">Vantage <span>AI</span></div>
+                        <div class="logo">Vela</div>
                         <div class="spinner"></div>
                         <div class="status" id="s">Starting backend…</div>
                     </body>
@@ -165,7 +165,7 @@ fn main() {
                     // Show a user-friendly error page instead of staying blank
                     if let Some(window) = handle.get_webview_window("main") {
                         let error_html = r#"data:text/html,<!DOCTYPE html>
-                            <html><head><meta charset="utf-8"><title>Vantage AI — Error</title>
+                            <html><head><meta charset="utf-8"><title>Vela — Error</title>
                             <style>
                                 * { margin:0; padding:0; box-sizing:border-box; }
                                 body {
@@ -186,7 +186,7 @@ fn main() {
                             </style></head>
                             <body>
                                 <h2>&#9888; Backend failed to start</h2>
-                                <p>The Vantage AI backend service did not start within 60 seconds.
+                                <p>The Vela backend service did not start within 60 seconds.
                                    This can happen if antivirus software is blocking the process,
                                    or if the app bundle is incomplete.</p>
                                 <p>Try restarting the app. If the problem persists, reinstall
@@ -212,5 +212,5 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("error while running Vantage AI");
+        .expect("error while running Vela");
 }

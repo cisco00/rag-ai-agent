@@ -355,7 +355,7 @@ async def log_requests(request: Request, call_next):
 @app.get("/health")
 async def health_check():
     """Health check endpoint for desktop app sidecar management."""
-    return {"status": "ok", "version": os.getenv("APP_VERSION", "2.6.0")}
+    return {"status": "ok", "version": os.getenv("APP_VERSION", "2.7.0")}
 
 
 @app.get("/api/setup/status")
