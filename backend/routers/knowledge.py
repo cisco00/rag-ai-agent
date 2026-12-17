@@ -9,7 +9,7 @@ import logging
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 import knowledge as kb
 from auth import get_current_user
@@ -17,6 +17,16 @@ from dependencies import get_current_org, require_permission
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _clean(v):
+    """Strip; reject text that is only whitespace."""
+    if v is None:
+        return v
+    v = v.strip()
+    if not v:
+        raise ValueError("This cannot be empty.")
+    return v
 
 
 def _bad(exc: Exception) -> HTTPException:
@@ -48,7 +58,7 @@ async def ai_draft(body: DraftIn, org=Depends(get_current_org), user=Depends(get
     from starlette.concurrency import run_in_threadpool
     try:
         return await run_in_threadpool(kb.draft_sql, org, body.kind, body.description, body.table_name,
-                                      None, body.period, body.date_column)
+                                      None, body.period, body.date_column, user)
     except Exception as exc:
         raise _bad(exc)
 
@@ -59,7 +69,12 @@ class TermIn(BaseModel):
     term: str = Field(..., min_length=1, max_length=120)
     definition: str = Field(..., min_length=1, max_length=2000)
     sql_expression: Optional[str] = Field(None, max_length=1000)
-    synonyms: List[str] = []
+    synonyms: List[str] = Field(default_factory=list, max_length=30)
+
+    @field_validator("term", "definition")
+    @classmethod
+    def _strip(cls, v):
+        return _clean(v)
 
 
 def _term_out(t: kb.GlossaryTerm) -> dict:
@@ -134,6 +149,11 @@ class SegmentIn(BaseModel):
     table_name: str
     where_clause: str
 
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v):
+        return _clean(v)
+
 
 def _validated_segment(body: SegmentIn):
     try:
@@ -156,7 +176,10 @@ async def preview_segment(body: SegmentIn, org=Depends(get_current_org), user=De
     try:
         total = int(kb.run_scalar(org, f"SELECT COUNT(*) AS n FROM {table}"))
         matching = kb.count_matching(org, table, cond)
-        sample = kb.run_rows(org, f"SELECT * FROM {table} WHERE ({cond})", max_rows=5)
+        sample = []
+        if not kb.user_has_data_rules(org, user):
+            from data_masking import mask_obj
+            sample = mask_obj(kb.run_rows(org, f"SELECT * FROM {table} WHERE ({cond})", max_rows=5))
     except Exception as exc:
         raise _bad(exc)
     return {"matching": matching, "total": total,
@@ -165,13 +188,16 @@ async def preview_segment(body: SegmentIn, org=Depends(get_current_org), user=De
 
 
 @router.post("/segments")
-async def create_segment(body: SegmentIn, org=Depends(get_current_org), user=Depends(get_current_user)):
+async def create_segment(body: SegmentIn, org=Depends(get_current_org), user=Depends(require_permission("MANAGE_ORG"))):
     table, cond = _validated_segment(body)
     try:
         kb.count_matching(org, table, cond)          # must run cleanly before we save it
     except Exception as exc:
         raise _bad(exc)
     with kb.session() as db:
+        if db.query(kb.Segment).filter(kb.Segment.org_id == kb.org_id_of(org),
+                                       kb.Segment.name.ilike(body.name.strip())).first():
+            raise HTTPException(status_code=409, detail=f"A segment called '{body.name.strip()}' already exists.")
         row = kb.Segment(org_id=kb.org_id_of(org), name=body.name.strip(), description=body.description,
                          table_name=table, where_clause=cond, created_by=kb.user_label(user))
         db.add(row); db.flush()
@@ -179,7 +205,7 @@ async def create_segment(body: SegmentIn, org=Depends(get_current_org), user=Dep
 
 
 @router.delete("/segments/{segment_id}")
-async def delete_segment(segment_id: int, org=Depends(get_current_org), user=Depends(get_current_user)):
+async def delete_segment(segment_id: int, org=Depends(get_current_org), user=Depends(require_permission("MANAGE_ORG"))):
     with kb.session() as db:
         n = db.query(kb.Segment).filter_by(id=segment_id, org_id=kb.org_id_of(org)).delete()
         if not n:
@@ -273,9 +299,14 @@ class GoalIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=160)
     description: Optional[str] = Field(None, max_length=500)
     metric_sql: str = Field(..., min_length=6, max_length=4000)
-    target_value: float
+    target_value: float = Field(..., allow_inf_nan=False)
     direction: str = "at_least"
-    warn_pct: float = Field(10.0, ge=0, le=100)
+    warn_pct: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v):
+        return _clean(v)
 
 
 def _check_goal_input(body: GoalIn):
@@ -291,10 +322,12 @@ async def list_goals(org=Depends(get_current_org), user=Depends(get_current_user
 
 
 @router.post("/goals")
-async def create_goal(body: GoalIn, org=Depends(get_current_org), user=Depends(get_current_user)):
+async def create_goal(body: GoalIn, org=Depends(get_current_org), user=Depends(require_permission("MANAGE_ORG"))):
     _check_goal_input(body)
     from starlette.concurrency import run_in_threadpool
     with kb.session() as db:
+        if db.query(kb.Goal).filter(kb.Goal.org_id == kb.org_id_of(org), kb.Goal.name.ilike(body.name.strip())).first():
+            raise HTTPException(status_code=409, detail=f"A goal called '{body.name.strip()}' already exists.")
         g = kb.Goal(org_id=kb.org_id_of(org), name=body.name.strip(), description=body.description,
                     metric_sql=body.metric_sql.strip().rstrip(";"), target_value=body.target_value,
                     direction=body.direction, warn_pct=body.warn_pct, created_by=kb.user_label(user))
@@ -323,7 +356,7 @@ async def goals_digest(org=Depends(get_current_org), user=Depends(get_current_us
 
 
 @router.delete("/goals/{goal_id}")
-async def delete_goal(goal_id: int, org=Depends(get_current_org), user=Depends(get_current_user)):
+async def delete_goal(goal_id: int, org=Depends(get_current_org), user=Depends(require_permission("MANAGE_ORG"))):
     with kb.session() as db:
         if not db.query(kb.Goal).filter_by(id=goal_id, org_id=kb.org_id_of(org)).delete():
             raise HTTPException(status_code=404, detail="Goal not found.")
@@ -340,6 +373,19 @@ class DecisionIn(BaseModel):
     metric_sql: Optional[str] = Field(None, max_length=4000)
     expected_direction: Optional[str] = "up"
     review_on: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+    @field_validator("title")
+    @classmethod
+    def _strip(cls, v):
+        return _clean(v)
+
+    @field_validator("review_on")
+    @classmethod
+    def _real_date(cls, v):
+        if v:
+            from datetime import date
+            date.fromisoformat(v)          # rejects 2026-02-31
+        return v or None
 
 
 @router.get("/decisions")
@@ -358,7 +404,7 @@ async def create_decision(body: DecisionIn, org=Depends(get_current_org), user=D
     sql = (body.metric_sql or "").strip().rstrip(";") or None
     if sql:
         try:
-            baseline = await run_in_threadpool(kb.run_scalar, org, sql)   # snapshot "before"
+            baseline = await run_in_threadpool(kb.run_scalar, org, sql, True)   # snapshot "before"
         except Exception as exc:
             raise _bad(ValueError(f"The metric query could not run: {exc}"))
     with kb.session() as db:
@@ -382,7 +428,7 @@ async def review_decision(decision_id: int, org=Depends(get_current_org), user=D
         if not d.metric_sql or d.baseline_value is None:
             raise HTTPException(status_code=400, detail="This decision has no metric to re-measure.")
         try:
-            value = await run_in_threadpool(kb.run_scalar, org, d.metric_sql)
+            value = await run_in_threadpool(kb.run_scalar, org, d.metric_sql, True)
         except Exception as exc:
             raise _bad(ValueError(f"The metric query could not run: {exc}"))
         d.outcome_value, d.outcome_at = value, kb._now()
@@ -396,7 +442,7 @@ async def review_decision(decision_id: int, org=Depends(get_current_org), user=D
 
 
 @router.delete("/decisions/{decision_id}")
-async def delete_decision(decision_id: int, org=Depends(get_current_org), user=Depends(get_current_user)):
+async def delete_decision(decision_id: int, org=Depends(get_current_org), user=Depends(require_permission("MANAGE_ORG"))):
     with kb.session() as db:
         if not db.query(kb.Decision).filter_by(id=decision_id, org_id=kb.org_id_of(org)).delete():
             raise HTTPException(status_code=404, detail="Decision not found.")
@@ -426,13 +472,16 @@ async def whatif_scenario(body: WhatIfIn, org=Depends(get_current_org), user=Dep
     rev, vc = body.base_revenue, body.base_variable_cost
     try:
         if body.revenue_sql:
-            rev = await run_in_threadpool(kb.run_scalar, org, body.revenue_sql.strip().rstrip(";"))
+            rev = await run_in_threadpool(kb.run_scalar, org, body.revenue_sql.strip().rstrip(";"), True)
         if body.variable_cost_sql:
-            vc = await run_in_threadpool(kb.run_scalar, org, body.variable_cost_sql.strip().rstrip(";"))
+            vc = await run_in_threadpool(kb.run_scalar, org, body.variable_cost_sql.strip().rstrip(";"), True)
     except Exception as exc:
         raise _bad(ValueError(f"A base figure could not be read from your data: {exc}"))
     if rev is None:
         raise HTTPException(status_code=400, detail="Provide base_revenue or revenue_sql.")
+    if rev < 0 or (vc or 0) < 0:
+        raise HTTPException(status_code=400, detail="Your data gave a negative revenue or cost for the base month. "
+                                                    "Check which rows are counted (refunds, credits).")
     try:
         out = whatif.run(whatif.Scenario(
             base_revenue=rev, base_variable_cost=vc or 0.0, fixed_cost=body.fixed_cost,

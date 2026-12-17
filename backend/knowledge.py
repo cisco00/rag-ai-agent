@@ -132,6 +132,37 @@ def org_id_of(org) -> int:
     return org["id"] if isinstance(org, dict) else org.id
 
 
+def flatten(text: Any, limit: int = 600) -> str:
+    """One line, no control characters: safe to place inside an AI prompt."""
+    t = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text or ""))
+    return re.sub(r"\s{2,}", " ", t).strip()[:limit]
+
+
+def user_has_data_rules(org, user) -> bool:
+    """True when this user is subject to data-permission rules (so raw rows must not be shown to them)."""
+    try:
+        from data_permissions import _get_active_rules, ensure_permission_tables
+        ensure_permission_tables()
+        return bool(_get_active_rules(org_id_of(org), (user or {}).get("role", "viewer"), (user or {}).get("id", 0)))
+    except Exception:
+        return True          # cannot tell => be safe
+
+
+def safe_sample_rows(org, user, table: str, n: int = 3) -> List[Dict[str, Any]]:
+    """A few example rows, personal data masked; none at all for restricted users."""
+    if user_has_data_rules(org, user):
+        return []
+    try:
+        rows = run_rows(org, f"SELECT * FROM {safe_identifier(table)}", max_rows=n)
+    except Exception:
+        return []
+    try:
+        from data_masking import mask_obj
+        return mask_obj(rows)
+    except Exception:
+        return []
+
+
 def user_label(user: Optional[dict]) -> str:
     return (user or {}).get("email") or (user or {}).get("name") or "unknown"
 
@@ -200,18 +231,31 @@ def run_rows(org, sql: str, max_rows: int = 1000) -> List[Dict[str, Any]]:
         db.close()
 
 
-def run_scalar(org, sql: str) -> float:
-    """Run a metric query that must return a single number."""
+def run_scalar(org, sql: str, null_as_zero: bool = False) -> float:
+    """
+    Run a metric query that must return a single finite number.
+
+    With null_as_zero, "no rows" and NULL (e.g. SUM over an empty period) count as 0,
+    which is what a business reader expects of "revenue this month" before any sale.
+    """
+    import math
     rows = run_rows(org, sql, max_rows=1)
     if not rows:
+        if null_as_zero:
+            return 0.0
         raise ValueError("The metric query returned no rows.")
     for v in rows[0].values():
         if v is None:
+            if null_as_zero:
+                return 0.0
             raise ValueError("The metric query returned NULL.")
         try:
-            return float(v)
+            f = float(v)
         except (TypeError, ValueError):
             continue
+        if not math.isfinite(f):
+            raise ValueError("The metric query returned an invalid number.")
+        return f
     raise ValueError("The metric query must return a number.")
 
 
@@ -238,13 +282,15 @@ def definitions_block(org_id: int) -> str:
                     syn = json.loads(t.synonyms or "[]")
                 except Exception:
                     pass
-                line = f'- "{t.term}"' + (f' (also: {", ".join(syn)})' if syn else "") + f": {t.definition.strip()}"
+                line = (f'- "{flatten(t.term, 120)}"'
+                        + (f' (also: {", ".join(flatten(x, 80) for x in syn)})' if syn else "")
+                        + f": {flatten(t.definition, 2000)}")
                 if t.sql_expression:
-                    line += f"  [SQL: {t.sql_expression.strip()}]"
+                    line += f"  [SQL: {flatten(t.sql_expression, 1000)}]"
                 lines.append(line)
             seg_lines = [
-                f'- Segment "{s.name}": rows of {s.table_name} WHERE {s.where_clause}'
-                + (f" — {s.description.strip()}" if s.description else "")
+                f'- Segment "{flatten(s.name, 120)}": rows of {s.table_name} WHERE {flatten(s.where_clause, 1000)}'
+                + (f" — {flatten(s.description, 500)}" if s.description else "")
                 for s in segs
             ]
     except Exception as exc:
@@ -343,7 +389,7 @@ def check_goal(org, goal: Goal) -> Dict[str, Any]:
     """Evaluate one goal now and store the result on the row. Never raises."""
     previous = goal.last_status
     try:
-        value = run_scalar(org, goal.metric_sql)
+        value = run_scalar(org, goal.metric_sql, null_as_zero=True)
         goal.last_value = value
         goal.last_status = goal_status(value, goal.target_value, goal.direction, goal.warn_pct)
         goal.last_error = None
@@ -523,7 +569,7 @@ def list_schema(org) -> List[Dict[str, Any]]:
                         for c in db.inspector.get_columns(t)]
             except Exception:
                 cols = []
-            out.append({"name": t, "columns": cols})
+            out.append({"name": t, "columns": cols, "usable": bool(_IDENT.match(t))})
         return out
     finally:
         db.close()
@@ -571,7 +617,7 @@ PERIODS = {
 
 
 def draft_sql(org, kind: str, description: str, table: str, llm=None,
-              period: str = "all_time", date_column: str = "") -> Dict[str, Any]:
+              period: str = "all_time", date_column: str = "", user=None) -> Dict[str, Any]:
     """
     Turn a plain-English description into validated SQL.
 
@@ -591,10 +637,7 @@ def draft_sql(org, kind: str, description: str, table: str, llm=None,
     if table not in schema:
         raise ValueError(f"Table '{table}' was not found.")
     cols = ", ".join(f"{c['name']} ({c['type']})" for c in schema[table]) or "(no columns)"
-    try:
-        sample = run_rows(org, f"SELECT * FROM {table}", max_rows=3)
-    except Exception:
-        sample = []
+    sample = safe_sample_rows(org, user, table, 3)
 
     if llm is None:
         from llm_client import simple_completion as llm  # type: ignore
@@ -639,7 +682,7 @@ def draft_sql(org, kind: str, description: str, table: str, llm=None,
             else:
                 if not sql.lower().startswith(("select", "with")):
                     raise ValueError("Only a read-only SELECT is allowed.")
-                value = run_scalar(org, sql)                     # test-run, must be one number
+                value = run_scalar(org, sql, null_as_zero=True)  # test-run, must be one number
             return {"sql": sql, "explanation": str(data.get("explanation", "")).strip(),
                     "table": table, "value": value}
         except NotAGroup:

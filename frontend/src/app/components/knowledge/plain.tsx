@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../../lib/api';
 import { inputCls } from './ui';
 
-export interface TableInfo { name: string; columns: { name: string; type: string }[] }
+export interface TableInfo { name: string; columns: { name: string; type: string }[]; usable?: boolean }
 export interface Draft { sql: string; explanation: string; table: string; value: number }
 
 /** Tables and columns of the connected data, loaded once for dropdowns. */
@@ -14,7 +14,7 @@ export function useSchema() {
     let live = true;
     api.get<TableInfo[]>('/schema')
       .then(t => { if (live) setTables(t); })
-      .catch(() => { if (live) setError('Connect or import some data first, then pick a table here.'); })
+      .catch(e => { if (live) setError(/No database/i.test(String(e?.message)) ? 'Connect a database or import a file first, then pick a table here.' : 'Could not load your tables. Check your connection and try again.'); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, []);
@@ -31,9 +31,14 @@ export function TableSelect({ tables, value, onChange, loading, error, optional 
     <div>
       <select className={inputCls} value={value} onChange={e => onChange(e.target.value)} disabled={loading || tables.length === 0}>
         <option value="">{loading ? 'Loading tables…' : optional ? 'Choose a table (optional)' : 'Choose a table…'}</option>
-        {tables.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
+        {tables.map(t => (
+          <option key={t.name} value={t.name} disabled={t.usable === false}>
+            {t.name}{t.usable === false ? ' (name not supported — rename it in Data Manager)' : ''}
+          </option>
+        ))}
       </select>
       {error && tables.length === 0 && <p className="text-xs text-amber-700 mt-1">{error}</p>}
+      {!loading && !error && tables.length === 0 && <p className="text-xs text-amber-700 mt-1">No tables found yet. Import a file or connect a database first.</p>}
       {picked && picked.columns.length > 0 && (
         <p className="text-xs text-gray-600 mt-1">Has: {picked.columns.slice(0, 12).map(c => c.name).join(', ')}{picked.columns.length > 12 ? '…' : ''}</p>
       )}

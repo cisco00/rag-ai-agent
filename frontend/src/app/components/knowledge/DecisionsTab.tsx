@@ -60,7 +60,7 @@ export function DecisionsTab() {
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Should it go"><select className={inputCls} value={dir} onChange={e => setDir(e.target.value as 'up' | 'down')}><option value="up">Up</option><option value="down">Down</option></select></Field>
-          <Field label="Review on"><input className={inputCls} type="date" value={review} onChange={e => setReview(e.target.value)} /></Field>
+          <Field label="Review on" hint={review && review < today ? 'That date has passed. You can still log it and check the result straight away.' : undefined}><input className={inputCls} type="date" value={review} onChange={e => setReview(e.target.value)} /></Field>
         </div>
         <ErrorNote message={error} />
         <Btn onClick={add} busy={busy} disabled={!title.trim()}>Log decision</Btn>

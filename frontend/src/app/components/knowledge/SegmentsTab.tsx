@@ -72,6 +72,8 @@ export function SegmentsTab({ onAsk }: { onAsk?: (question: string) => void }) {
         {preview && (
           <div className="text-sm bg-blue-50 border border-blue-200 rounded-lg p-3 text-gray-900">
             <b>{preview.matching.toLocaleString()}</b> of {preview.total.toLocaleString()} rows match ({preview.share_pct}%).
+            {preview.matching === 0 && <span className="block text-amber-800 mt-1">Nothing matches. Check the wording, or that the table has this kind of data.</span>}
+            {preview.matching > 0 && preview.matching === preview.total && <span className="block text-amber-800 mt-1">Every row matches, so this group is the whole table. Add more detail if you meant a subset.</span>}
             {cols.length > 0 && (
               <div className="overflow-x-auto mt-2">
                 <table className="text-xs w-full"><thead><tr>{cols.map(c => <th key={c} className="text-left pr-3 text-gray-700 font-medium">{c}</th>)}</tr></thead>

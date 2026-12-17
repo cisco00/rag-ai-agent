@@ -62,7 +62,16 @@ export function Pill({ tone, children }: { tone: 'green' | 'amber' | 'red' | 'bl
   return <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${t}`}>{children}</span>;
 }
 
-export const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+export const errMsg = (e: unknown) => {
+  const m = e instanceof Error ? e.message : '';
+  if (!m) return 'Something went wrong.';
+  if (/\b403\b|forbidden|not allowed|permission/i.test(m) && !/NOT_A_GROUP/.test(m)) {
+    return 'You don\'t have permission to change this. Ask an organisation admin to do it, or to give you access.';
+  }
+  if (/\b(401)\b|expired|not authenticated/i.test(m)) return 'Your session has expired. Please sign in again.';
+  if (/No database is connected|No database configured/i.test(m)) return 'Connect a database or import a file first, then come back here.';
+  return m;
+};
 
 export const fmt = (n: number | null | undefined, digits = 2) =>
   n === null || n === undefined ? '–' : n.toLocaleString(undefined, { maximumFractionDigits: digits });
