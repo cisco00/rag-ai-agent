@@ -82,6 +82,14 @@ def _col_kind(col_type: str) -> str:
 
 # ─── Per-column SQL profilers ─────────────────────────────────────────────────
 
+def _profile_basic(conn, table: str, col: str, total_rows: int) -> dict:
+    """Only counts nulls: for types a database cannot compare or group by (PostgreSQL json, xml, geometry …)."""
+    row = conn.execute(text(f'SELECT COUNT("{col}") AS non_null FROM "{table}"')).mappings().first()
+    non_null = int((row or {}).get("non_null") or 0)
+    return {"total": total_rows, "non_null": non_null, "null_count": total_rows - non_null,
+            "null_pct": round(100.0 * (total_rows - non_null) / total_rows, 2) if total_rows else 0.0}
+
+
 def _profile_numeric(conn, table: str, col: str, dialect: str, total_rows: int) -> dict:
     q = f"""
         SELECT
@@ -323,7 +331,10 @@ def profile_table(conn_str: str, table_name: str, force: bool = False) -> dict:
                 kind      = _col_kind(col_type)
 
                 try:
-                    if kind == "numeric":
+                    from data_health import _comparable
+                    if not _comparable(col_info):
+                        stats = _profile_basic(conn, table_name, col_name, total_rows)
+                    elif kind == "numeric":
                         stats = _profile_numeric(conn, table_name, col_name, dialect, total_rows)
                     elif kind == "date":
                         stats = _profile_date(conn, table_name, col_name, total_rows)
@@ -336,6 +347,10 @@ def profile_table(conn_str: str, table_name: str, force: bool = False) -> dict:
                         **stats,
                     }
                 except Exception as exc:
+                    try:
+                        conn.rollback()      # PostgreSQL: a failed statement aborts the transaction for later columns
+                    except Exception:
+                        pass
                     logger.warning(f"[Profiler] Failed to profile col '{col_name}': {exc}")
                     col_profiles[col_name] = {
                         "data_type": col_type,

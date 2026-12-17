@@ -117,3 +117,35 @@ def test_whatif_negative_base_is_explained(kbenv):
     with pytest.raises(HTTPException) as e:
         run(r.whatif_scenario(r.WhatIfIn(revenue_sql="SELECT -5"), org=kbenv.org, user=kbenv.user))
     assert e.value.status_code == 400 and "negative" in e.value.detail
+
+
+def test_data_health_skips_uncomparable_types_and_isolates_failures(kbenv):
+    import sqlite3
+    import data_health
+    # PostgreSQL cannot group by json/xml/geometry columns: they must be left out of the duplicate check
+    assert not data_health._comparable({"type": "JSON"})
+    assert not data_health._comparable({"type": "geometry(Point,4326)"})
+    assert data_health._comparable({"type": "VARCHAR(20)"})
+    con = sqlite3.connect(kbenv.db_path)
+    con.execute("create table pay(id integer, kind text, extra JSON)")
+    con.executemany("insert into pay values (?,?,?)", [(1, "a", '{"x":1}'), (1, "a", '{"x":2}'), (2, "b", None)])
+    con.commit(); con.close()
+    db = kbenv.kb._manager(kbenv.org)
+    try:
+        rep = data_health.assess_table(db, "pay")
+    finally:
+        db.close()
+    assert rep["rows"] == 3
+    assert any(i["kind"] == "duplicates" for i in rep["issues"])     # json column ignored, id+kind still duplicated
+
+
+def test_profiler_handles_json_column_and_keeps_going(kbenv):
+    import sqlite3, profiler
+    con = sqlite3.connect(kbenv.db_path)
+    con.execute("create table pay2(id integer, extra JSON, note text)")
+    con.executemany("insert into pay2 values (?,?,?)", [(1, '{"a":1}', "x"), (2, None, "y")])
+    con.commit(); con.close()
+    rep = profiler.profile_table(f"sqlite:///{kbenv.db_path}", "pay2", force=True)
+    cols = rep["columns"] if "columns" in rep else rep
+    assert "error" not in str(cols.get("extra", {}).get("error", ""))
+    assert cols["extra"].get("non_null") == 1 and "error" not in cols["note"]

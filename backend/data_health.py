@@ -46,6 +46,15 @@ def _parse_date(v: Any) -> Optional[datetime]:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
+_NOT_COMPARABLE = ("json", "xml", "geometry", "geography", "point", "hstore", "nulltype", "box", "polygon", "path", "line", "circle")
+
+
+def _comparable(col: Dict[str, Any]) -> bool:
+    """False for column types a database cannot compare or group by (PostgreSQL json, xml, geometry …)."""
+    t = type(col.get("type")).__name__.lower() + " " + str(col.get("type")).lower()
+    return not any(k in t for k in _NOT_COMPARABLE)
+
+
 def assess_table(db, table: str, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Return {table, rows, score, issues:[{level, kind, column, message}]}."""
     now = now or datetime.now(timezone.utc)
@@ -61,7 +70,11 @@ def assess_table(db, table: str, now: Optional[datetime] = None) -> Dict[str, An
                                 "message": f"{table} has no rows."}]}
         if names:
             exprs = ", ".join(f"SUM(CASE WHEN {_q(n)} IS NULL THEN 1 ELSE 0 END)" for n in names)
-            nulls = con.execute(text(f"SELECT {exprs} FROM {t}")).fetchone()
+            try:
+                nulls = con.execute(text(f"SELECT {exprs} FROM {t}")).fetchone()
+            except Exception:
+                con.rollback()            # one failed check must not abort the others
+                nulls = [0] * len(names)
             for n, k in zip(names, nulls):
                 pct = 100.0 * (k or 0) / rows
                 if pct >= 99.9:
@@ -73,10 +86,17 @@ def assess_table(db, table: str, now: Optional[datetime] = None) -> Dict[str, An
                 elif pct >= 1:
                     issues.append({"level": "low", "kind": "missing_values", "column": n,
                                    "message": f"{pct:.0f}% of '{n}' values are missing."})
-            group = ", ".join(_q(n) for n in names)
-            dup = con.execute(text(
-                f"SELECT COALESCE(SUM(c - 1), 0) FROM (SELECT COUNT(*) AS c FROM {t} GROUP BY {group} HAVING COUNT(*) > 1) d"
-            )).scalar() or 0
+            comparable = [c["name"] for c in cols if _SAFE.match(c["name"]) and _comparable(c)]
+            dup = 0
+            if comparable:
+                group = ", ".join(_q(n) for n in comparable)
+                try:
+                    dup = con.execute(text(
+                        f"SELECT COALESCE(SUM(c - 1), 0) FROM (SELECT COUNT(*) AS c FROM {t} GROUP BY {group} HAVING COUNT(*) > 1) d"
+                    )).scalar() or 0
+                except Exception:
+                    con.rollback()        # e.g. a type the database cannot group by: skip this check only
+                    dup = 0
             if dup:
                 pct = 100.0 * dup / rows
                 issues.append({"level": "medium" if pct >= 5 else "low", "kind": "duplicates", "column": None,
@@ -84,7 +104,11 @@ def assess_table(db, table: str, now: Optional[datetime] = None) -> Dict[str, An
         for n in names:
             if not _DATE_NAME.search(n):
                 continue
-            latest = con.execute(text(f"SELECT MAX({_q(n)}) FROM {t}")).scalar()
+            try:
+                latest = con.execute(text(f"SELECT MAX({_q(n)}) FROM {t}")).scalar()
+            except Exception:
+                con.rollback()
+                continue
             d = _parse_date(latest)
             if d is None:
                 continue
