@@ -25,7 +25,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           pip install -r backend/requirements.txt
-          pip install pyinstaller Pillow
+          pip install pyinstaller Pillow pytest
 
       - name: Backend unit tests
         working-directory: backend
