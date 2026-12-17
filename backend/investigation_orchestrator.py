@@ -295,9 +295,11 @@ class InvestigationOrchestrator:
         conn_str: str,
         schema_summary: Optional[str] = None,
         on_progress: Optional[Callable[[Dict], None]] = None,
+        user_role: Optional[str] = None,
     ) -> None:
         self.org_id = org_id
         self.user_id = user_id
+        self.user_role = user_role
         self.conn_str = conn_str
         self.schema_summary = schema_summary
         self.on_progress = on_progress
@@ -354,6 +356,7 @@ class InvestigationOrchestrator:
         schema_summary: Optional[str] = None,
         on_progress: Optional[Callable] = None,
         investigation_id: Optional[str] = None,
+        user_role: Optional[str] = None,
     ) -> str:
         """
         Start the investigation in a daemon thread and return the investigation_id
@@ -378,6 +381,7 @@ class InvestigationOrchestrator:
                 conn_str=conn_str,
                 schema_summary=schema_summary,
                 on_progress=on_progress,
+                user_role=user_role,
             )
             try:
                 orc.run(question, investigation_id=inv_id, row_exists=True)
@@ -666,6 +670,13 @@ class InvestigationOrchestrator:
                 observability_tags=self._tags,
             )
             try:
+                # Row-level access: run every step as the person who started the investigation.
+                # System-started investigations (no user) keep organisation-wide access.
+                # Fails closed: if the rules cannot be loaded the step is refused.
+                if self.user_id:
+                    from row_policy import load_row_policies
+                    pol = load_row_policies(self.org_id, self.user_role or "viewer", self.user_id)
+                    agent.db.row_policies = pol or None
                 result = agent.run_query(sub_question, history)
                 return result
             finally:

@@ -36,11 +36,13 @@ class ConnectionError(DatabaseError):
 class QueryExecutionError(DatabaseError):
     """Raised when SQL query execution fails."""
     
-    def __init__(self, message: str, query: str = None):
+    def __init__(self, message: str, query: str = None, user_message: str = None):
         self.query = query
-        msg = "The query failed to execute. Check for syntax errors or permission issues."
+        msg = user_message or "The query failed to execute. Check for syntax errors or permission issues."
         # If it's a specific constraint violation, we can make it prettier
-        if "UNIQUE constraint failed" in str(message):
+        if user_message:
+            pass
+        elif "UNIQUE constraint failed" in str(message):
             msg = "This record already exists in the database."
         elif "FOREIGN KEY constraint failed" in str(message):
             msg = "This operation would break data relationships. Check dependent records."

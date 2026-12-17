@@ -88,12 +88,29 @@ def test_sample_rows_are_masked(kbenv, monkeypatch):
     assert "jane.doe@example.com" not in json.dumps(rows)
 
 
-def test_schema_flags_unusable_table_names(kbenv):
+def test_table_and_column_names_with_spaces_work(kbenv):
     import sqlite3
     con = sqlite3.connect(kbenv.db_path)
-    con.execute('create table "Sales Data"(a integer)'); con.commit(); con.close()
+    con.execute('create table "Sales Data"("Order Date" text, "Net Amount" real)')
+    con.executemany('insert into "Sales Data" values (?,?)', [("2026-12-01", 10), ("2026-12-02", 30)])
+    con.commit(); con.close()
     t = {x["name"]: x for x in kbenv.kb.list_schema(kbenv.org)}
-    assert t["orders"]["usable"] is True and t["Sales Data"]["usable"] is False
+    assert "Sales Data" in t and t["Sales Data"]["usable"]
+    seg = r.SegmentIn(name="Big", table_name="Sales Data", where_clause='"Net Amount" > 20')
+    out = run(r.preview_segment(seg, org=kbenv.org, user=kbenv.user))
+    assert out["matching"] == 1 and out["total"] == 2
+    run(r.create_segment(seg, org=kbenv.org, user=kbenv.user))
+    assert '"Sales Data"' in kbenv.kb.definitions_block(1)
+    d = kbenv.kb.draft_sql(kbenv.org, "goal", "total", "Sales Data",
+                           llm=lambda m: json.dumps({"sql": 'SELECT SUM("Net Amount") FROM "Sales Data"', "explanation": "x"}),
+                           period="this_year", date_column="Order Date")
+    assert d["value"] == 40
+
+
+def test_table_name_cannot_smuggle_sql(kbenv):
+    for bad in ('orders; DROP TABLE orders', 'orders" --', "nope"):
+        with pytest.raises(ValueError):
+            kbenv.kb.qtable(kbenv.org, bad)
 
 
 def test_whatif_negative_base_is_explained(kbenv):

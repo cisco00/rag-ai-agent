@@ -117,6 +117,9 @@ async def import_from_investigation(
         raise HTTPException(status_code=404, detail="Investigation not found.")
     if inv.get("org_id") != org.id:
         raise HTTPException(status_code=403, detail="Access denied.")
+    import knowledge as _kb
+    if _kb.user_has_data_rules(org, user) and inv.get("user_id") != user.get("id"):
+        raise HTTPException(status_code=403, detail="This investigation was run by someone else.")
 
     recs = inv.get("recommendations") or []
     if not recs:

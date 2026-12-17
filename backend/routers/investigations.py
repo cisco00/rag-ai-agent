@@ -51,6 +51,18 @@ class InvestigationListItem(BaseModel):
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
+def _guard_owner(org, user, owner_id) -> None:
+    """Users under data-permission rules may only open investigations they started themselves.
+
+    Other people's (and system-started) investigations were produced with wider access
+    and could contain figures this user is not allowed to see.
+    """
+    import knowledge as kb
+    if kb.user_has_data_rules(org, user) and (owner_id is None or owner_id != user.get("id")):
+        raise HTTPException(status_code=403, detail="This investigation was run by someone else. "
+                                                    "Your data-access rules only allow you to open your own.")
+
+
 @router.post("/investigations", status_code=202)
 async def trigger_investigation(
     request: InvestigationRequest,
@@ -82,6 +94,7 @@ async def trigger_investigation(
             conn_str=conn_str,
             question=request.question.strip(),
             schema_summary=schema_summary,
+            user_role=user.get("role"),
         )
         return {
             "investigation_id": inv_id,
@@ -95,6 +108,7 @@ async def trigger_investigation(
             user_id=user.get("id"),
             conn_str=conn_str,
             schema_summary=schema_summary,
+            user_role=user.get("role"),
         )
         try:
             result = orc.run(request.question.strip())
@@ -112,6 +126,9 @@ async def list_investigations(
     """List recent investigations for this organisation."""
     from investigation_orchestrator import InvestigationOrchestrator
     rows = InvestigationOrchestrator.list_investigations(org_id=_org_id(org), limit=min(limit, 100))
+    import knowledge as _kb
+    if _kb.user_has_data_rules(org, user):
+        rows = [r for r in rows if r.get("user_id") == user.get("id")]
 
     # Coerce datetimes to strings
     for r in rows:
@@ -171,11 +188,12 @@ async def create_stream_ticket(
     from sqlalchemy import text as sa_text
     with get_db() as db:
         row = db.execute(
-            sa_text("SELECT id FROM investigations WHERE id = :id AND org_id = :oid"),
+            sa_text("SELECT id, user_id FROM investigations WHERE id = :id AND org_id = :oid"),
             {"id": investigation_id, "oid": _org_id(org)},
         ).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Investigation not found.")
+    _guard_owner(org, user, row[1])
     return {"ticket": _issue_stream_ticket(investigation_id, _org_id(org)),
             "expires_in": _STREAM_TICKET_TTL_S}
 
@@ -347,11 +365,11 @@ async def get_investigation_status(
         with get_db() as db:
             row = db.execute(
                 sa_text(
-                    "SELECT id, org_id, status, headline, confidence, step_count, "
+                    "SELECT id, org_id, user_id, status, headline, confidence, step_count, "
                     "error_message, created_at, completed_at "
                     "FROM investigations WHERE id = :id AND org_id = :oid"
                 ),
-                {"id": investigation_id, "oid": org_id},
+                {"id": investigation_id, "oid": _org_id(org)},
             ).fetchone()
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
@@ -360,6 +378,7 @@ async def get_investigation_status(
         raise HTTPException(status_code=404, detail="Investigation not found.")
 
     d = dict(row._mapping)
+    _guard_owner(org, user, d.get("user_id"))
     for f in ("created_at", "completed_at"):
         if d.get(f) and not isinstance(d[f], str):
             d[f] = d[f].isoformat()
@@ -380,6 +399,7 @@ async def get_investigation(
         raise HTTPException(status_code=404, detail="Investigation not found.")
     if inv.get("org_id") != _org_id(org):
         raise HTTPException(status_code=403, detail="Access denied.")
+    _guard_owner(org, user, inv.get("user_id"))
 
     # Coerce datetimes
     for f in ("created_at", "started_at", "completed_at"):
@@ -406,7 +426,7 @@ async def delete_investigation(
     try:
         with get_db() as db:
             row = db.execute(
-                sa_text("SELECT org_id, status FROM investigations WHERE id = :id"),
+                sa_text("SELECT org_id, status, user_id FROM investigations WHERE id = :id"),
                 {"id": investigation_id},
             ).fetchone()
 
@@ -414,6 +434,7 @@ async def delete_investigation(
                 raise HTTPException(status_code=404, detail="Investigation not found.")
             if row[0] != _org_id(org):
                 raise HTTPException(status_code=403, detail="Access denied.")
+            _guard_owner(org, user, row[2])
             if row[1] == "running":
                 # Mark cancelled — the background thread will persist its final state
                 db.execute(
@@ -452,7 +473,7 @@ async def retry_investigation(
     try:
         with get_db() as db:
             row = db.execute(
-                sa_text("SELECT org_id, question, status FROM investigations WHERE id = :id"),
+                sa_text("SELECT org_id, question, status, user_id FROM investigations WHERE id = :id"),
                 {"id": investigation_id},
             ).fetchone()
     except Exception as exc:
@@ -462,6 +483,7 @@ async def retry_investigation(
         raise HTTPException(status_code=404, detail="Investigation not found.")
     if row[0] != _org_id(org):
         raise HTTPException(status_code=403, detail="Access denied.")
+    _guard_owner(org, user, row[3])
     if row[2] == "running":
         raise HTTPException(status_code=409, detail="Investigation is already running.")
 
@@ -500,6 +522,7 @@ async def retry_investigation(
         question=question,
         schema_summary=schema_summary,
         investigation_id=investigation_id,
+        user_role=user.get("role"),
     )
 
     return {

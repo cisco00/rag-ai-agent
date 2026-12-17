@@ -18,11 +18,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - **Desktop app renamed to Vela.**
 
 ### Changed
+- Business Hub queries stop after 30 seconds (`KB_QUERY_TIMEOUT_S`); a goal that times out shows "Cannot check" and the others still run.
+- Investigations run with the starting user's row-level rules, and users under data rules can only open their own investigations.
+- Tables and columns with spaces or capitals now work in the Business Hub.
 - Uploaded files are saved to the Vela platform store by default; saving to a connected database needs explicit consent (enforced on the server).
 - Large tables are capped for analysis (`MAX_ANALYSIS_ROWS`, default 500,000); forecasts use the most recent data.
 - Model fallback also covers overload errors and other providers.
 
 ### Fixed
+- Database errors were reported as a generic internal error; the real, friendly message now comes through.
+- Investigation status polling used an undefined variable and always failed.
 - Desktop bundle now includes sqlglot dialects.
 - Stale-chunk crash after a redeploy (auto-reload once).
 

@@ -112,10 +112,12 @@ def _insight_summary(org_id: int) -> Dict[str, Any]:
     }
 
 
-def _investigation_summary(org_id: int) -> Dict[str, Any]:
+def _investigation_summary(org_id: int, only_user_id: Optional[int] = None) -> Dict[str, Any]:
     """Recent investigations with active/completed counts."""
     from investigation_orchestrator import InvestigationOrchestrator
     rows = InvestigationOrchestrator.list_investigations(org_id, limit=50)
+    if only_user_id is not None:
+        rows = [r for r in rows if r.get("user_id") == only_user_id]
 
     status_counts: Dict[str, int] = {}
     for r in rows:
@@ -229,7 +231,9 @@ async def get_bi_overview(
     # never prevents the rest from returning.
     db_health     = _safe(lambda: _db_health(org),                    {"connected": False, "error": "unavailable"})
     insights      = _safe(lambda: _insight_summary(org_id),           {"total": 0, "unseen": 0, "severity_counts": {}, "recent": []})
-    investigations = _safe(lambda: _investigation_summary(org_id),    {"total": 0, "active": 0, "status_counts": {}, "recent": []})
+    import knowledge as _kb
+    _only = ((user or {}).get("id") or -1) if _kb.user_has_data_rules(org, user) else None
+    investigations = _safe(lambda: _investigation_summary(org_id, _only), {"total": 0, "active": 0, "status_counts": {}, "recent": []})
     recommendations = _safe(lambda: _recommendation_summary(org_id),  {"total": 0, "open": 0, "status_counts": {}, "priority_counts": {}, "recent_open": []})
 
     kpis        = _safe(lambda: _kpis(org),          [])

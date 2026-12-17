@@ -260,10 +260,13 @@ class DatabaseManager:
         sql: str,
         validate: bool = True,
         allow_modifications: bool = False,
-        max_rows: Optional[int] = None
+        max_rows: Optional[int] = None,
+        timeout_s: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """
         Execute an SQL statement and return results as dictionaries.
+
+        timeout_s: stop the query after this many seconds (PostgreSQL, MySQL, SQLite).
         
         Args:
             sql: SQL query to execute
@@ -300,10 +303,27 @@ class DatabaseManager:
         )
         
         def _execute():
+            timer = None
             try:
                 with self.engine.connect() as connection:
                     # Start explicit transaction to ensure clean state
                     with connection.begin():
+                        if timeout_s:
+                            _dn = self.engine.dialect.name
+                            _ms = max(1, int(timeout_s * 1000))
+                            if _dn == "postgresql":
+                                connection.execute(text(f"SET LOCAL statement_timeout = {_ms}"))
+                            elif _dn in ("mysql", "mariadb"):
+                                try:
+                                    connection.execute(text(f"SET SESSION max_execution_time = {_ms}"))
+                                except Exception:
+                                    pass
+                            elif _dn == "sqlite":
+                                import threading
+                                raw = connection.connection.driver_connection
+                                timer = threading.Timer(timeout_s, raw.interrupt)
+                                timer.daemon = True
+                                timer.start()
                         # H-2 fix: removed blanket colon-replace (was corrupting
                         # ISO 8601 timestamps and SQLAlchemy named bind params).
                         # The SQL validator already enforces SELECT/WITH-only
@@ -341,6 +361,10 @@ class DatabaseManager:
                 
                 # Friendly user message logic
                 user_msg = "The database query failed. Check for syntax errors or permission issues."
+                if timeout_s and re.search(r"statement timeout|interrupted|max_execution_time|maximum statement execution time",
+                                           raw_msg, re.I):
+                    user_msg = f"The query took longer than {int(timeout_s)} seconds and was stopped."
+                    raise QueryExecutionError(user_msg, query=sql, user_message=user_msg) from e
                 if "column" in raw_msg and "does not exist" in raw_msg:
                     user_msg = "One of the requested columns was not found in the table."
                 elif "table" in raw_msg and "does not exist" in raw_msg:
@@ -349,6 +373,9 @@ class DatabaseManager:
                     user_msg = "The database user does not have permission to perform this action."
                 
                 raise QueryExecutionError(raw_msg, query=sql, user_message=user_msg) from e
+            finally:
+                if timer is not None:
+                    timer.cancel()
         
         try:
             return self._execute_with_retry(_execute)

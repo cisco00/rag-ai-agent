@@ -157,7 +157,10 @@ class SegmentIn(BaseModel):
 
 def _validated_segment(body: SegmentIn):
     try:
-        return kb.safe_identifier(body.table_name), kb.safe_condition(body.where_clause)
+        name = (body.table_name or "").strip()
+        if not name or len(name) > 200:
+            raise ValueError("Choose a table.")
+        return name, kb.safe_condition(body.where_clause)
     except ValueError as exc:
         raise _bad(exc)
 
@@ -174,12 +177,13 @@ async def preview_segment(body: SegmentIn, org=Depends(get_current_org), user=De
     """How many rows match, plus a small sample, before saving."""
     table, cond = _validated_segment(body)
     try:
-        total = int(kb.run_scalar(org, f"SELECT COUNT(*) AS n FROM {table}"))
+        qt = kb.qtable(org, table)
+        total = int(kb.run_scalar(org, f"SELECT COUNT(*) AS n FROM {qt}"))
         matching = kb.count_matching(org, table, cond)
         sample = []
         if not kb.user_has_data_rules(org, user):
             from data_masking import mask_obj
-            sample = mask_obj(kb.run_rows(org, f"SELECT * FROM {table} WHERE ({cond})", max_rows=5))
+            sample = mask_obj(kb.run_rows(org, f"SELECT * FROM {qt} WHERE ({cond})", max_rows=5))
     except Exception as exc:
         raise _bad(exc)
     return {"matching": matching, "total": total,
