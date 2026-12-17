@@ -252,11 +252,11 @@ def _manager(org):
 
 
 def query_timeout_s() -> float:
-    """Seconds a Business Hub query may run (env KB_QUERY_TIMEOUT_S, default 30; 0 = no limit)."""
+    """Seconds a Business Hub query may run (env KB_QUERY_TIMEOUT_S, default 90; 0 = no limit)."""
     try:
-        return max(0.0, float(os.getenv("KB_QUERY_TIMEOUT_S", "30")))
+        return max(0.0, float(os.getenv("KB_QUERY_TIMEOUT_S", "90")))
     except ValueError:
-        return 30.0
+        return 90.0
 
 
 def run_rows(org, sql: str, max_rows: int = 1000) -> List[Dict[str, Any]]:
