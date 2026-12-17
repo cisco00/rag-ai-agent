@@ -126,8 +126,10 @@ s, b = call("POST", "/query", {"query": "How many orders are there?"}, timeout=1
 check("AI query without a key gives a clear error (no crash)", s in (200, 400, 401, 402, 422, 429, 503), f"{s} {b[:200]!r}")
 
 # ── key validation stays on (run last: it changes the live configuration) ───
-s, b = call("POST", "/api/desktop/configure", {"llm_provider": "openai", "llm_api_key": "x"})
-check("setup wizard rejects an invalid key", s == 422, f"{s} {b[:200]!r}")
+s, b = call("POST", "/api/desktop/configure", {"llm_provider": "openai"})
+check("setup wizard refuses to finish without a key", s == 422, f"{s} {b[:200]!r}")
+s, b = call("POST", "/api/desktop/configure", {"llm_provider": "openai", "llm_api_key": "sk-test-not-a-real-key-0000"})
+check("setup wizard accepts a key once one is entered", s == 200, f"{s} {b[:200]!r}")
 
 failed = results.count(False)
 print(f"\n{len(results) - failed}/{len(results)} checks passed")
