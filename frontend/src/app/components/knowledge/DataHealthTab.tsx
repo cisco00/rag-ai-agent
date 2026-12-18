@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCcw } from 'lucide-react';
 import { api } from '../../../lib/api';
-import { Btn, Card, Empty, ErrorNote, Pill, errMsg, fmt } from './ui';
+import { Btn, Card, Empty, ErrorNote, Pill, errMsg, fmt, TabIntro } from './ui';
 
 interface Issue { level: 'high' | 'medium' | 'low'; kind: string; column: string | null; message: string }
 interface TableHealth { table: string; rows: number | null; score: number | null; issues: Issue[]; error?: string }
@@ -23,6 +23,7 @@ export function DataHealthTab() {
 
   return (
     <div className="space-y-4">
+      <TabIntro id="health" />
       <Card>
         <div className="flex items-center justify-between gap-4">
           <div>

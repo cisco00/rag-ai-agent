@@ -1,29 +1,31 @@
 import { useState } from 'react';
-import { Target, BookOpen, Users, Gavel, SlidersHorizontal, HeartPulse } from 'lucide-react';
+import { Target, BookOpen, Users, Gavel, SlidersHorizontal, HeartPulse, Compass } from 'lucide-react';
 import { GoalsTab } from './knowledge/GoalsTab';
 import { GlossaryTab } from './knowledge/GlossaryTab';
 import { SegmentsTab } from './knowledge/SegmentsTab';
 import { DecisionsTab } from './knowledge/DecisionsTab';
 import { WhatIfTab } from './knowledge/WhatIfTab';
 import { DataHealthTab } from './knowledge/DataHealthTab';
+import { StartHere } from './knowledge/StartHere';
+import { SECTIONS, sectionById } from './knowledge/copy';
 
+const ICONS = { health: HeartPulse, glossary: BookOpen, segments: Users, goals: Target, decisions: Gavel, whatif: SlidersHorizontal };
 const TABS = [
-  { id: 'goals', label: 'Goals', icon: Target, blurb: 'Set targets and get told when a number slips.' },
-  { id: 'glossary', label: 'Glossary', icon: BookOpen, blurb: 'Define your terms once so everyone gets the same answer.' },
-  { id: 'segments', label: 'Segments', icon: Users, blurb: 'Save groups of customers or records and ask about them by name.' },
-  { id: 'decisions', label: 'Decisions', icon: Gavel, blurb: 'Log what you decided, then check whether it worked.' },
-  { id: 'whatif', label: 'What-if', icon: SlidersHorizontal, blurb: 'Try a change before you make it.' },
-  { id: 'health', label: 'Data health', icon: HeartPulse, blurb: 'Know whether the data behind the answers can be trusted.' },
-] as const;
-type TabId = typeof TABS[number]['id'];
+  { id: 'start', label: 'Start here', icon: Compass, blurb: 'Teach Vela how your business works, in plain words. Nothing here is required.' },
+  ...SECTIONS.map(s => ({ id: s.id, label: s.label, icon: ICONS[s.id], blurb: s.question })),
+] as { id: string; label: string; icon: typeof Compass; blurb: string }[];
+const STORE = 'vela_hub_tab';
 
 export function KnowledgeHub({ onAsk }: { onAsk?: (question: string) => void }) {
-  const [tab, setTab] = useState<TabId>('goals');
+  const [tab, setTabRaw] = useState<string>(() => {
+    try { const t = localStorage.getItem(STORE); return t && TABS.some(x => x.id === t) ? t : 'start'; } catch { return 'start'; }
+  });
+  const setTab = (id: string) => { setTabRaw(id); try { localStorage.setItem(STORE, id); } catch { /* ignore */ } };
   const active = TABS.find(t => t.id === tab)!;
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900">Business Hub</h1>
-      <p className="text-gray-700 mt-1">{active.blurb}</p>
+      <p className="text-gray-700 mt-1">{tab === 'start' ? active.blurb : sectionById(tab)?.what ?? active.blurb}</p>
       <div role="tablist" aria-label="Business Hub sections" className="flex gap-1 overflow-x-auto border-b border-gray-200 mt-5 mb-6">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -34,6 +36,7 @@ export function KnowledgeHub({ onAsk }: { onAsk?: (question: string) => void }) 
           </button>
         ))}
       </div>
+      {tab === 'start' && <StartHere onOpen={setTab} onAsk={onAsk} />}
       {tab === 'goals' && <GoalsTab />}
       {tab === 'glossary' && <GlossaryTab />}
       {tab === 'segments' && <SegmentsTab onAsk={onAsk} />}

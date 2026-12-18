@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { MeasurePicker, useSchema } from './plain';
-import { Btn, Card, Empty, ErrorNote, Field, Pill, errMsg, fmt, inputCls } from './ui';
+import { Btn, Card, Empty, ErrorNote, Field, Pill, errMsg, fmt, inputCls, TabIntro } from './ui';
 
 interface Decision {
   id: number; title: string; rationale: string | null; source: string | null; metric_name: string | null;
@@ -48,6 +48,7 @@ export function DecisionsTab() {
 
   return (
     <div className="grid lg:grid-cols-5 gap-6">
+      <TabIntro id="decisions" />
       <Card className="lg:col-span-2 space-y-3 self-start">
         <h3 className="font-semibold text-gray-900">Log a decision</h3>
         <p className="text-sm text-gray-700">Record what you decided and why. Vela takes a “before” reading now so you can see later whether it worked.</p>

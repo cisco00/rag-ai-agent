@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2, Pencil } from 'lucide-react';
 import { api } from '../../../lib/api';
-import { Btn, Card, Empty, ErrorNote, Field, errMsg, inputCls } from './ui';
+import { Btn, Card, Empty, ErrorNote, Field, errMsg, inputCls, TabIntro } from './ui';
 import { Draft, TableSelect, TechDetails, useSchema } from './plain';
 
 interface Term { id: number; term: string; definition: string; sql_expression: string | null; synonyms: string[]; created_by: string | null }
@@ -45,6 +45,7 @@ export function GlossaryTab() {
 
   return (
     <div className="grid lg:grid-cols-5 gap-6">
+      <TabIntro id="glossary" />
       <Card className="lg:col-span-2 space-y-3 self-start">
         <h3 className="font-semibold text-gray-900">{editing ? 'Edit definition' : 'Define a business term'}</h3>
         <p className="text-sm text-gray-700">Vela uses these meanings every time someone asks a question, so everyone gets the same number.</p>

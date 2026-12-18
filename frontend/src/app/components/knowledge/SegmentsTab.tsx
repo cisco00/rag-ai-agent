@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { api } from '../../../lib/api';
-import { Btn, Card, Empty, ErrorNote, Field, errMsg, inputCls } from './ui';
+import { Btn, Card, Empty, ErrorNote, Field, errMsg, inputCls, TabIntro } from './ui';
 import { Draft, TableSelect, TechDetails, useSchema } from './plain';
 
 interface Segment { id: number; name: string; description: string | null; table_name: string; where_clause: string }
@@ -47,6 +47,7 @@ export function SegmentsTab({ onAsk }: { onAsk?: (question: string) => void }) {
 
   return (
     <div className="grid lg:grid-cols-5 gap-6">
+      <TabIntro id="segments" />
       <Card className="lg:col-span-2 space-y-3 self-start">
         <h3 className="font-semibold text-gray-900">Save a group of customers or records</h3>
         <p className="text-sm text-gray-700">Name it once, then ask about it in plain words: “How did <i>repeat buyers</i> do last month?”</p>
@@ -58,9 +59,9 @@ export function SegmentsTab({ onAsk }: { onAsk?: (question: string) => void }) {
         <Field label="Short note (optional)"><input className={inputCls} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
         {notGroup ? (
           <div className="text-sm bg-amber-50 border border-amber-300 rounded-lg p-3 text-gray-900 space-y-2">
-            <p><b>This looks like a question, not a group.</b> A segment only says <i>which</i> customers or records to include (for example “customers in the West who ordered twice”). It doesn't calculate results.</p>
+            <p><b>This looks like a question, not a group.</b> A group only says <i>which</i> customers or records to include (for example “customers in the West who ordered twice”). It doesn't calculate results.</p>
             {onAsk && <Btn onClick={() => onAsk(who.trim())}>Ask this in AI Query</Btn>}
-            <p className="text-xs text-gray-700">To save a group, describe who is in it instead.</p>
+            <p className="text-xs text-gray-700">To save a group, describe who is in it instead. Questions about results go in AI Query.</p>
           </div>
         ) : <ErrorNote message={error} />}
         {draft && draftFor === key && (
@@ -89,7 +90,7 @@ export function SegmentsTab({ onAsk }: { onAsk?: (question: string) => void }) {
       </Card>
       <Card className="lg:col-span-3">
         <h3 className="font-semibold text-gray-900 mb-3">Saved segments</h3>
-        {segs.length === 0 ? <Empty title="No segments yet" text="Try “Customers who bought twice” or “Orders over 1,000 from the West”." /> : (
+        {segs.length === 0 ? <Empty title="No groups yet" text="Try “Customers who bought twice” or “Orders over 1,000 from the West”." /> : (
           <ul className="divide-y divide-gray-200">
             {segs.map(s => (
               <li key={s.id} className="py-3 flex gap-3">

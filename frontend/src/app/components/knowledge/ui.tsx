@@ -1,5 +1,6 @@
-import { ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ReactNode, useState } from 'react';
+import { Loader2, HelpCircle, ChevronDown } from 'lucide-react';
+import { sectionById } from './copy';
 
 export const inputCls =
   'w-full px-3 py-2 text-sm rounded-lg border border-gray-300 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -75,3 +76,37 @@ export const errMsg = (e: unknown) => {
 
 export const fmt = (n: number | null | undefined, digits = 2) =>
   n === null || n === undefined ? '–' : n.toLocaleString(undefined, { maximumFractionDigits: digits });
+
+
+/** "What is this for?" panel at the top of each section. Remembers if you closed it. */
+export function TabIntro({ id }: { id: 'health' | 'glossary' | 'segments' | 'goals' | 'decisions' | 'whatif' }) {
+  const c = sectionById(id);
+  const key = `vela_hub_intro_${id}`;
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(key) !== 'closed'; } catch { return true; }
+  });
+  if (!c) return null;
+  const toggle = () => {
+    setOpen(o => {
+      try { localStorage.setItem(key, o ? 'closed' : 'open'); } catch { /* ignore */ }
+      return !o;
+    });
+  };
+  return (
+    <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 lg:col-span-5">
+      <button type="button" onClick={toggle} aria-expanded={open}
+        className="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm font-medium text-blue-900">
+        <HelpCircle className="size-4 shrink-0" aria-hidden />
+        <span className="flex-1">What is this for? <span className="font-normal text-blue-800">{c.question}</span></span>
+        <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      </button>
+      {open && (
+        <div className="px-4 pb-4 text-sm text-gray-900 space-y-2">
+          <p>{c.what}</p>
+          <p><b>Example:</b> {c.example}</p>
+          <p><b>What Vela does with it:</b> {c.payoff}</p>
+        </div>
+      )}
+    </div>
+  );
+}

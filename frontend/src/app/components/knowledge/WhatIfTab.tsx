@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../../lib/api';
 import { MeasurePicker, useSchema } from './plain';
-import { Btn, Card, ErrorNote, Field, errMsg, fmt, inputCls } from './ui';
+import { Btn, Card, ErrorNote, Field, errMsg, fmt, inputCls, TabIntro } from './ui';
 
 interface Totals { revenue: number; variable_cost: number; profit: number; margin_pct: number | null }
 interface Result {
@@ -47,6 +47,7 @@ export function WhatIfTab() {
 
   return (
     <div className="grid lg:grid-cols-5 gap-6">
+      <TabIntro id="whatif" />
       <Card className="lg:col-span-2 space-y-4 self-start">
         <h3 className="font-semibold text-gray-900">What if we…</h3>
         <Slider label="Change prices" value={price} onChange={setPrice} min={-30} max={30} />

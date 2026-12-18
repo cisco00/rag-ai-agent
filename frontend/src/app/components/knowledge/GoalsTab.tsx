@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCcw, Trash2 } from 'lucide-react';
 import { api } from '../../../lib/api';
-import { Btn, Card, Empty, ErrorNote, Field, Pill, errMsg, fmt, inputCls } from './ui';
+import { Btn, Card, Empty, ErrorNote, Field, Pill, errMsg, fmt, inputCls, TabIntro } from './ui';
 import { Draft, TableSelect, TechDetails, useSchema } from './plain';
 
 interface Goal {
@@ -56,6 +56,7 @@ export function GoalsTab() {
 
   return (
     <div className="space-y-6">
+      <TabIntro id="goals" />
       {digest && digest.total > 0 && (
         <Card>
           <div className="flex items-start justify-between gap-4">
