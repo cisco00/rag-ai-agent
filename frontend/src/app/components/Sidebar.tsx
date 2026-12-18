@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
-import { ThemeSwitcher } from './ThemeSwitcher';
+import { ThemeMenu } from './ThemeSwitcher';
 import {
   LayoutDashboard,
   Compass,
@@ -276,6 +276,7 @@ export function Sidebar({
         )}
 
         <div className={`flex items-center ${collapsed ? 'hidden' : 'gap-1'}`}>
+          <ThemeMenu />
           {/* Desktop collapse toggle — hidden on mobile since mobile uses drawer */}
           <button
             onClick={() => setCollapsed(c => !c)}
@@ -350,7 +351,7 @@ export function Sidebar({
           onCreateOrg={onCreateOrg}
         />
 
-        <ThemeSwitcher compact={collapsed} />
+        {collapsed && <div className="flex justify-center"><ThemeMenu placement="right" /></div>}
 
         {user && !collapsed && (
           <div className="bg-slate-800/50 p-3 rounded-2xl flex items-center gap-3 border border-slate-700/50">
