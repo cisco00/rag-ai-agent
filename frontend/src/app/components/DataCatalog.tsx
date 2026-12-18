@@ -1,490 +1,403 @@
 /**
- * DataCatalog.tsx — Feature: Data Catalog / Column Glossary
+ * DataCatalog.tsx — every table in the connected database, what it holds and how well it is documented.
  *
- * Admin panel to browse tables and their AI-generated (or manually edited)
- * column descriptions.  The AI query engine already injects these as context,
- * so better descriptions = better query results.
- *
- * Backend endpoints (all in /org_context router):
- *   GET  /column-descriptions?table_name=X   — list descriptions for a table
- *   PUT  /column-descriptions/{table}/{col}  — save a manual edit
- *   POST /column-descriptions/{table}/regenerate — re-run AI generation
+ * Backend (routers/catalog.py):
+ *   GET  /catalog/overview          all tables: rows, columns, coverage, notes, tags
+ *   GET  /catalog/tables/{t}        real columns (type, keys) merged with descriptions
+ *   PUT  /catalog/tables/{t}        table note, owner, tags
+ *   POST /catalog/generate-missing  AI descriptions for tables that have none
+ *   GET  /catalog/export?format=    csv | md
+ * Column text itself is saved with PUT /column-descriptions/{table}/{column}.
+ * The AI query engine reads these descriptions, so better text means better answers.
  */
-
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { api } from '../../lib/api';
 import {
-  BookOpen,
-  RefreshCw,
-  Sparkles,
-  Pencil,
-  Save,
-  X,
-  ChevronDown,
-  ChevronUp,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  Search,
-  Database,
-  Clock,
-  Tag,
+  BookOpen, RefreshCw, Sparkles, Pencil, Save, X, ChevronDown, ChevronUp, Loader2, CheckCircle2,
+  AlertCircle, Search, Database, Clock, Tag, Download, Key, Link2, MessageSquare,
 } from 'lucide-react';
 import { ImpactButton } from './ImpactAnalysisPanel';
 
-/* ──────────────────────────── types ──────────────────────────────────────── */
-
-interface ColumnDescription {
-  table_name: string;
-  column_name: string;
-  description: string;
-  generated_by: 'ai' | 'manual' | string;
-  generated_at?: string;
-  sample_values?: string;
+interface TableRow {
+  table_name: string; rows: number | null; column_count: number; documented: number;
+  ai: number; manual: number; last_updated?: string | null;
+  description: string; owner: string; tags: string[];
 }
-
-interface FreshnessEntry {
-  table_name: string;
-  last_updated: string;
+interface Summary {
+  tables: number; columns: number; documented: number; coverage_pct: number;
+  tables_without_notes: number; tables_undocumented: number;
 }
+interface Col {
+  column_name: string; data_type: string; nullable: boolean; primary_key: boolean; references?: string | null;
+  description: string; generated_by: string | null; sample_values?: string | null;
+}
+interface Detail { table_name: string; columns: Col[]; description: string; owner: string; tags: string[] }
 
-/* ──────────────────────────── helpers ────────────────────────────────────── */
+type Filter = 'all' | 'none' | 'partial' | 'full';
+type Sort = 'name' | 'rows' | 'coverage';
 
 function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins  = Math.floor(diff / 60_000);
-  const hours = Math.floor(diff / 3_600_000);
-  const days  = Math.floor(diff / 86_400_000);
-  if (mins < 2)   return 'just now';
-  if (hours < 1)  return `${mins}m ago`;
-  if (days < 1)   return `${hours}h ago`;
-  if (days < 30)  return `${days}d ago`;
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return '';
+  const diff = Date.now() - t;
+  const mins = Math.floor(diff / 60_000), hours = Math.floor(diff / 3_600_000), days = Math.floor(diff / 86_400_000);
+  if (mins < 2) return 'just now';
+  if (hours < 1) return `${mins}m ago`;
+  if (days < 1) return `${hours}h ago`;
+  if (days < 30) return `${days}d ago`;
   return new Date(iso).toLocaleDateString();
 }
+const fmtRows = (n: number | null) => n === null ? '—' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n.toLocaleString();
+const coverage = (t: TableRow) => t.column_count ? Math.min(100, Math.round(100 * t.documented / t.column_count)) : 0;
+const parseSamples = (s?: string | null): string => {
+  if (!s) return '';
+  try { const v = JSON.parse(s); return Array.isArray(v) ? v.slice(0, 5).join(', ') : String(v); } catch { return s; }
+};
 
-/* ──────────────────────────── ColumnRow ──────────────────────────────────── */
-
-interface ColumnRowProps {
-  entry: ColumnDescription;
-  onSave: (col: string, desc: string) => Promise<void>;
-  onNavigate?: (view: string) => void;
+function CoverageBar({ pct }: { pct: number }) {
+  const color = pct >= 80 ? 'bg-emerald-500' : pct >= 40 ? 'bg-amber-500' : 'bg-red-400';
+  return (
+    <div className="flex items-center gap-2" title={`${pct}% of columns have a description`}>
+      <div className="h-1.5 w-20 rounded-full bg-slate-200 overflow-hidden"><div className={`h-full ${color}`} style={{ width: `${pct}%` }} /></div>
+      <span className="text-xs text-slate-600 tabular-nums">{pct}%</span>
+    </div>
+  );
 }
 
-function ColumnRow({ entry, onSave, onNavigate }: ColumnRowProps) {
-  const [editing,  setEditing]  = useState(false);
-  const [draft,    setDraft]    = useState(entry.description || '');
-  const [saving,   setSaving]   = useState(false);
-  const [saved,    setSaved]    = useState(false);
-
-  async function handleSave() {
-    setSaving(true);
-    try {
-      await onSave(entry.column_name, draft);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-      setEditing(false);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const isAI = entry.generated_by === 'ai';
-
+function ColumnRow({ col, table, onSave, onNavigate }: {
+  col: Col; table: string; onSave: (c: string, d: string) => Promise<void>; onNavigate?: (v: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(col.description);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+  const save = async () => {
+    if (!draft.trim()) { setErr('Write a short description first.'); return; }
+    setSaving(true); setErr('');
+    try { await onSave(col.column_name, draft.trim()); setEditing(false); }
+    catch (e: any) { setErr(e?.message || 'Could not save.'); }
+    finally { setSaving(false); }
+  };
+  const samples = parseSamples(col.sample_values);
   return (
-    <div className="flex items-start gap-3 py-3 border-b border-slate-100 last:border-0 group">
-      {/* Column name + badge */}
-      <div className="w-44 shrink-0 pt-0.5">
-        <span className="font-mono text-sm font-semibold text-slate-700">{entry.column_name}</span>
-        <span className={`ml-2 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full ${
-          isAI
-            ? 'bg-violet-100 text-violet-600'
-            : 'bg-blue-100 text-blue-600'
-        }`}>
-          {isAI ? '✦ AI' : '✎ manual'}
-        </span>
+    <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 py-3 border-b border-slate-100 last:border-0 group">
+      <div className="sm:w-56 shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="font-mono text-sm font-semibold text-slate-800 break-all">{col.column_name}</span>
+          {col.primary_key && <span title="Primary key: uniquely identifies each row" className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800"><Key className="size-2.5" />key</span>}
+          {col.references && <span title={`Links to ${col.references}`} className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800"><Link2 className="size-2.5" />{col.references}</span>}
+        </div>
+        <span className="text-[11px] text-slate-500 font-mono">{col.data_type}{col.nullable ? '' : ' · required'}</span>
       </div>
-
-      {/* Description / editor */}
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
         {editing ? (
           <div className="flex items-start gap-2">
-            <textarea
-              autoFocus
-              value={draft}
-              onChange={e => setDraft(e.target.value)}
-              rows={2}
+            <textarea autoFocus value={draft} onChange={e => setDraft(e.target.value)} rows={2} aria-label={`Description of ${col.column_name}`}
               className="flex-1 px-3 py-1.5 text-sm border-2 border-blue-300 rounded-xl focus:outline-none focus:border-blue-500 resize-none"
-              placeholder="Describe this column for the AI query engine…"
-            />
+              placeholder="What does this column hold? e.g. “Order total in USD, after discounts”" />
             <div className="flex flex-col gap-1">
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="p-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-60"
-                title="Save"
-              >
+              <button onClick={save} disabled={saving} className="p-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-60" title="Save" aria-label="Save">
                 {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
               </button>
-              <button
-                onClick={() => { setEditing(false); setDraft(entry.description || ''); }}
-                className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition-colors"
-                title="Cancel"
-              >
-                <X className="size-3.5" />
-              </button>
+              <button onClick={() => { setEditing(false); setDraft(col.description); setErr(''); }} className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg" title="Cancel" aria-label="Cancel"><X className="size-3.5" /></button>
             </div>
           </div>
         ) : (
           <div className="flex items-start gap-2">
-            <p className={`flex-1 text-sm leading-relaxed ${
-              entry.description
-                ? 'text-slate-700'
-                : 'text-slate-400 italic'
-            }`}>
-              {entry.description || 'No description yet'}
+            <p className={`flex-1 text-sm leading-relaxed ${col.description ? 'text-slate-800' : 'text-amber-700 italic'}`}>
+              {col.description || 'Not described yet'}
+              {col.description && col.generated_by && (
+                <span className={`ml-2 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full not-italic ${col.generated_by === 'manual' ? 'bg-blue-100 text-blue-700' : 'bg-violet-100 text-violet-700'}`}>
+                  {col.generated_by === 'manual' ? 'written by you' : 'AI'}
+                </span>)}
             </p>
-            <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-              {saved && <CheckCircle2 className="size-3.5 text-emerald-500" />}
-              <ImpactButton
-                table={entry.table_name}
-                column={entry.column_name}
-                onNavigate={onNavigate}
-              />
-              <button
-                onClick={() => setEditing(true)}
-                className="p-1 text-slate-400 hover:text-blue-600 rounded-lg transition-colors"
-                title="Edit description"
-              >
-                <Pencil className="size-3.5" />
-              </button>
+            <div className="flex items-center gap-1.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+              <ImpactButton table={table} column={col.column_name} onNavigate={onNavigate} />
+              <button onClick={() => setEditing(true)} className="p-1 text-slate-500 hover:text-blue-600 rounded-lg" title={col.description ? 'Edit description' : 'Add description'} aria-label="Edit description"><Pencil className="size-3.5" /></button>
             </div>
           </div>
         )}
-
-        {/* Sample values */}
-        {entry.sample_values && !editing && (
-          <div className="mt-1 flex items-center gap-1">
-            <Tag className="size-3 text-slate-300" />
-            <span className="text-[11px] text-slate-400 font-mono truncate max-w-xs">
-              {entry.sample_values}
-            </span>
-          </div>
+        {err && <p className="text-xs text-red-600 mt-1">{err}</p>}
+        {samples && !editing && (
+          <div className="mt-1 flex items-center gap-1"><Tag className="size-3 text-slate-400" /><span className="text-[11px] text-slate-500 font-mono truncate max-w-md">e.g. {samples}</span></div>
         )}
       </div>
     </div>
   );
 }
 
-/* ──────────────────────────── TableSection ──────────────────────────────── */
-
-interface TableSectionProps {
-  tableName: string;
-  freshness?: FreshnessEntry;
-  onSelect: () => void;
-  selected: boolean;
-  descCount: number;
-  onRegenerate: (table: string) => Promise<void>;
-  regenerating: boolean;
-  children: React.ReactNode;
-}
-
-function TableSection({
-  tableName, freshness, onSelect, selected, descCount,
-  onRegenerate, regenerating, children,
-}: TableSectionProps) {
-  return (
-    <div className={`bg-white border rounded-2xl overflow-hidden transition-all ${
-      selected ? 'border-blue-300 shadow-md' : 'border-slate-200'
-    }`}>
-      {/* Header */}
-      <div
-        className="flex items-center gap-3 p-4 cursor-pointer hover:bg-slate-50 transition-colors"
-        onClick={onSelect}
-      >
-        <div className="p-2 bg-slate-100 rounded-xl shrink-0">
-          <Database className="size-4 text-slate-600" />
-        </div>
+function TableNotes({ detail, onSaved }: { detail: Detail; onSaved: (d: { description: string; owner: string; tags: string[] }) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [desc, setDesc] = useState(detail.description);
+  const [owner, setOwner] = useState(detail.owner);
+  const [tags, setTags] = useState(detail.tags.join(', '));
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+  const save = async () => {
+    setSaving(true); setErr('');
+    try {
+      const r = await api.put<{ description: string; owner: string; tags: string[] }>(
+        `/catalog/tables/${encodeURIComponent(detail.table_name)}`,
+        { description: desc, owner, tags: tags.split(',').map(t => t.trim()).filter(Boolean) });
+      onSaved(r); setEditing(false);
+    } catch (e: any) { setErr(e?.message || 'Could not save.'); }
+    finally { setSaving(false); }
+  };
+  if (!editing) {
+    return (
+      <div className="flex items-start gap-3 py-3">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-bold text-slate-800 font-mono text-sm">{tableName}</span>
-            <span className="text-xs text-slate-400">
-              {descCount} {descCount === 1 ? 'column' : 'columns'} documented
-            </span>
-            {freshness && (
-              <span className="flex items-center gap-1 text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
-                <Clock className="size-2.5" />
-                Updated {timeAgo(freshness.last_updated)}
-              </span>
-            )}
-          </div>
+          <p className={`text-sm ${detail.description ? 'text-slate-800' : 'text-amber-700 italic'}`}>
+            {detail.description || 'No note about this table yet. Say what one row means, e.g. “One row per customer order”.'}
+          </p>
+          {(detail.owner || detail.tags.length > 0) && (
+            <p className="text-xs text-slate-600 mt-1.5 flex flex-wrap gap-1.5 items-center">
+              {detail.owner && <span>Owner: <b>{detail.owner}</b></span>}
+              {detail.tags.map(t => <span key={t} className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">#{t}</span>)}
+            </p>)}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={e => { e.stopPropagation(); onRegenerate(tableName); }}
-            disabled={regenerating}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-violet-700 bg-violet-50 hover:bg-violet-100 rounded-lg transition-colors disabled:opacity-50"
-            title="Re-run AI description generation"
-          >
-            {regenerating
-              ? <Loader2 className="size-3 animate-spin" />
-              : <Sparkles className="size-3" />
-            }
-            {regenerating ? 'Generating…' : 'AI Refresh'}
-          </button>
-          {selected ? <ChevronUp className="size-4 text-slate-400" /> : <ChevronDown className="size-4 text-slate-400" />}
-        </div>
+        <button onClick={() => setEditing(true)} className="text-xs font-medium text-blue-700 hover:underline shrink-0">Edit note</button>
       </div>
-
-      {/* Columns list */}
-      {selected && (
-        <div className="px-4 pb-4 border-t border-slate-100">
-          {children}
-        </div>
-      )}
+    );
+  }
+  return (
+    <div className="py-3 space-y-2">
+      <label className="block text-xs font-medium text-slate-700">What is this table?
+        <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={2} maxLength={2000}
+          className="mt-1 w-full px-3 py-1.5 text-sm border-2 border-slate-200 rounded-xl focus:outline-none focus:border-blue-400"
+          placeholder="One row per customer order, loaded nightly from the shop." />
+      </label>
+      <div className="grid sm:grid-cols-2 gap-2">
+        <label className="block text-xs font-medium text-slate-700">Who looks after it? (optional)
+          <input value={owner} onChange={e => setOwner(e.target.value)} className="mt-1 w-full px-3 py-1.5 text-sm border-2 border-slate-200 rounded-xl focus:outline-none focus:border-blue-400" placeholder="Finance team" />
+        </label>
+        <label className="block text-xs font-medium text-slate-700">Tags, separated by commas (optional)
+          <input value={tags} onChange={e => setTags(e.target.value)} className="mt-1 w-full px-3 py-1.5 text-sm border-2 border-slate-200 rounded-xl focus:outline-none focus:border-blue-400" placeholder="sales, core" />
+        </label>
+      </div>
+      {err && <p className="text-xs text-red-600">{err}</p>}
+      <div className="flex gap-2">
+        <button onClick={save} disabled={saving} className="px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded-lg disabled:opacity-60">{saving ? 'Saving…' : 'Save'}</button>
+        <button onClick={() => setEditing(false)} className="px-3 py-1.5 text-sm font-medium border border-slate-300 rounded-lg text-slate-700">Cancel</button>
+      </div>
     </div>
   );
 }
 
-/* ──────────────────────────── main component ──────────────────────────────── */
+interface DataCatalogProps { onNavigate?: (view: string) => void; onAsk?: (q: string) => void }
 
-interface DataCatalogProps {
-  onNavigate?: (view: string) => void;
-}
+export function DataCatalog({ onNavigate, onAsk }: DataCatalogProps = {}) {
+  const [tables, setTables] = useState<TableRow[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [details, setDetails] = useState<Record<string, Detail>>({});
+  const [selected, setSelected] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState<string | null>(null);
+  const [regenFor, setRegenFor] = useState<string | null>(null);
+  const [bulk, setBulk] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [sort, setSort] = useState<Sort>('name');
+  const [onlyMissing, setOnlyMissing] = useState(false);
 
-export function DataCatalog({ onNavigate }: DataCatalogProps = {}) {
-  const [tables,     setTables]     = useState<string[]>([]);
-  const [selected,   setSelected]   = useState<string | null>(null);
-  const [columns,    setColumns]    = useState<Record<string, ColumnDescription[]>>({});
-  const [freshness,  setFreshness]  = useState<Record<string, FreshnessEntry>>({});
-  const [loading,    setLoading]    = useState(true);
-  const [colLoading, setColLoading] = useState<string | null>(null);
-  const [regenFor,   setRegenFor]   = useState<string | null>(null);
-  const [error,      setError]      = useState<string | null>(null);
-  const [flash,      setFlash]      = useState<string | null>(null);
-  const [search,     setSearch]     = useState('');
+  const showFlash = (m: string) => { setFlash(m); setTimeout(() => setFlash(null), 5000); };
 
-  const showFlash = (msg: string) => {
-    setFlash(msg);
-    setTimeout(() => setFlash(null), 3000);
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const r = await api.get<{ tables: TableRow[]; summary: Summary }>('/catalog/overview');
+      setTables(r.tables); setSummary(r.summary);
+    } catch (e: any) { setError(e?.message || 'Could not load the catalog.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const loadDetail = useCallback(async (t: string) => {
+    setDetailLoading(t);
+    try {
+      const d = await api.get<Detail>(`/catalog/tables/${encodeURIComponent(t)}`);
+      setDetails(p => ({ ...p, [t]: d }));
+    } catch (e: any) { setError(e?.message || 'Could not load this table.'); }
+    finally { setDetailLoading(null); }
+  }, []);
+
+  const select = (t: string) => {
+    if (selected === t) { setSelected(null); return; }
+    setSelected(t); setOnlyMissing(false);
+    if (!details[t]) loadDetail(t);
   };
 
-  /* ── load table list ─────────────────────────────────────────────────── */
-  const loadTables = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const saveColumn = async (table: string, col: string, desc: string) => {
+    await api.put(`/column-descriptions/${encodeURIComponent(table)}/${encodeURIComponent(col)}`, { description: desc });
+    setDetails(p => ({ ...p, [table]: { ...p[table], columns: p[table].columns.map(c => c.column_name === col ? { ...c, description: desc, generated_by: 'manual' } : c) } }));
+    load();
+  };
+
+  const regenerate = async (table: string) => {
+    setRegenFor(table); setError(null);
     try {
-      // Reuse the column-descriptions endpoint to discover tables
-      const data = await api.get<ColumnDescription[]>('/column-descriptions');
-      const uniqueTables = [...new Set(data.map(d => d.table_name))];
-      setTables(uniqueTables);
-      // Pre-populate column cache
-      const cache: Record<string, ColumnDescription[]> = {};
-      uniqueTables.forEach(t => {
-        cache[t] = data.filter(d => d.table_name === t);
-      });
-      setColumns(cache);
-    } catch (e: any) {
-      setError(e.message || 'Failed to load catalog');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      await api.post(`/column-descriptions/${encodeURIComponent(table)}/regenerate`, {});
+      showFlash(`Writing descriptions for “${table}”. This takes a few seconds.`);
+      setTimeout(() => { loadDetail(table); load(); }, 6000);
+    } catch (e: any) { setError(e?.message || 'Could not start the AI refresh.'); }
+    finally { setRegenFor(null); }
+  };
 
-  /* ── load freshness ──────────────────────────────────────────────────── */
-  const loadFreshness = useCallback(async () => {
+  const generateMissing = async () => {
+    setBulk(true); setError(null);
     try {
-      const data = await api.get<{ freshness: FreshnessEntry[] }>('/data/freshness');
-      const map: Record<string, FreshnessEntry> = {};
-      data.freshness.forEach(f => { map[f.table_name] = f; });
-      setFreshness(map);
-    } catch {
-      // non-fatal — freshness badges just won't show
-    }
-  }, []);
+      const r = await api.post<{ queued: string[] }>('/catalog/generate-missing', {});
+      showFlash(r.queued.length ? `Writing descriptions for ${r.queued.length} table${r.queued.length === 1 ? '' : 's'}. Refresh in a minute.` : 'Every table already has descriptions.');
+      setTimeout(load, 8000);
+    } catch (e: any) { setError(e?.message || 'Could not start the AI descriptions.'); }
+    finally { setBulk(false); }
+  };
 
-  useEffect(() => {
-    loadTables();
-    loadFreshness();
-  }, [loadTables, loadFreshness]);
-
-  /* ── expand a table ──────────────────────────────────────────────────── */
-  async function handleSelect(tableName: string) {
-    if (selected === tableName) {
-      setSelected(null);
-      return;
-    }
-    setSelected(tableName);
-    if (!columns[tableName]) {
-      setColLoading(tableName);
-      try {
-        const data = await api.get<ColumnDescription[]>(`/column-descriptions?table_name=${encodeURIComponent(tableName)}`);
-        setColumns(prev => ({ ...prev, [tableName]: data }));
-      } catch {
-        // ignore; the cache might already have it
-      } finally {
-        setColLoading(null);
-      }
-    }
-  }
-
-  /* ── save an edited description ──────────────────────────────────────── */
-  async function handleSave(tableName: string, colName: string, desc: string) {
-    await api.put(`/column-descriptions/${encodeURIComponent(tableName)}/${encodeURIComponent(colName)}`, { description: desc });
-    setColumns(prev => ({
-      ...prev,
-      [tableName]: (prev[tableName] ?? []).map(c =>
-        c.column_name === colName
-          ? { ...c, description: desc, generated_by: 'manual' }
-          : c
-      ),
-    }));
-  }
-
-  /* ── re-run AI generation ────────────────────────────────────────────── */
-  async function handleRegenerate(tableName: string) {
-    setRegenFor(tableName);
+  const download = async (fmt: 'csv' | 'md') => {
     try {
-      await api.post(`/column-descriptions/${encodeURIComponent(tableName)}/regenerate`, {});
-      showFlash(`AI descriptions queued for "${tableName}" — refresh in a few seconds.`);
-      // Reload after a brief delay so background task has a chance to run
-      setTimeout(() => {
-        api.get<ColumnDescription[]>(`/column-descriptions?table_name=${encodeURIComponent(tableName)}`)
-          .then(data => setColumns(prev => ({ ...prev, [tableName]: data })))
-          .catch(() => {});
-      }, 4000);
-    } catch (e: any) {
-      setError(e.message || 'Regeneration failed');
-    } finally {
-      setRegenFor(null);
-    }
-  }
+      const text = await api.get<string>(`/catalog/export?format=${fmt}`);
+      const url = URL.createObjectURL(new Blob([text], { type: fmt === 'csv' ? 'text/csv' : 'text/markdown' }));
+      const a = document.createElement('a'); a.href = url; a.download = `data-catalog.${fmt}`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e: any) { setError(e?.message || 'Export failed.'); }
+  };
 
-  /* ── filtered table list ─────────────────────────────────────────────── */
-  const filteredTables = tables.filter(t =>
-    t.toLowerCase().includes(search.toLowerCase())
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    let list = tables.filter(t => !q || t.table_name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q) || t.tags.some(g => g.includes(q)));
+    list = list.filter(t => {
+      const c = coverage(t);
+      return filter === 'all' || (filter === 'none' && c === 0) || (filter === 'partial' && c > 0 && c < 100) || (filter === 'full' && c === 100);
+    });
+    return [...list].sort((a, b) =>
+      sort === 'rows' ? (b.rows ?? -1) - (a.rows ?? -1) : sort === 'coverage' ? coverage(a) - coverage(b) : a.table_name.localeCompare(b.table_name));
+  }, [tables, search, filter, sort]);
+
+  const chip = (id: Filter, label: string) => (
+    <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id}
+      className={`px-3 py-1.5 rounded-full text-xs font-medium border ${filter === id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}`}>{label}</button>
   );
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-start gap-4">
-          <div className="p-3 bg-blue-50 rounded-2xl">
-            <BookOpen className="size-7 text-blue-600" />
-          </div>
-          <div>
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-4 min-w-0">
+          <div className="p-3 bg-blue-50 rounded-2xl"><BookOpen className="size-7 text-blue-600" /></div>
+          <div className="min-w-0">
             <h1 className="text-2xl font-black text-slate-900">Data Catalog</h1>
-            <p className="text-sm text-slate-500 mt-0.5">
-              Document every table and column. The AI query engine uses these descriptions as context — better docs = better queries.
-            </p>
+            <p className="text-sm text-slate-600 mt-0.5 max-w-xl">A guide to your data: what each table is and what each column means. Vela reads it to understand your questions, so the more you describe, the better the answers.</p>
           </div>
         </div>
-        <button
-          onClick={() => { loadTables(); loadFreshness(); }}
-          disabled={loading}
-          className="flex items-center gap-2 px-3 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 transition-colors text-sm font-medium"
-        >
-          <RefreshCw className={`size-4 ${loading ? 'animate-spin text-blue-500' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={generateMissing} disabled={bulk || loading || !tables.length} className="flex items-center gap-2 px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-sm font-medium disabled:opacity-50">
+            {bulk ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Describe everything missing
+          </button>
+          <button onClick={() => download('csv')} disabled={!tables.length} className="flex items-center gap-2 px-3 py-2 border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-50 text-sm font-medium disabled:opacity-50"><Download className="size-4" /> CSV</button>
+          <button onClick={() => download('md')} disabled={!tables.length} className="flex items-center gap-2 px-3 py-2 border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-50 text-sm font-medium disabled:opacity-50"><Download className="size-4" /> Markdown</button>
+          <button onClick={load} disabled={loading} aria-label="Refresh" className="flex items-center gap-2 px-3 py-2 border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-50 text-sm font-medium"><RefreshCw className={`size-4 ${loading ? 'animate-spin text-blue-500' : ''}`} /></button>
+        </div>
       </div>
 
-      {/* Flash */}
-      {flash && (
-        <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-sm font-medium">
-          <CheckCircle2 className="size-4 shrink-0" />
-          {flash}
-        </div>
-      )}
+      {flash && <div role="status" className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-sm font-medium"><CheckCircle2 className="size-4 shrink-0" />{flash}</div>}
+      {error && <div role="alert" className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm"><AlertCircle className="size-4 shrink-0 mt-0.5" />{error}</div>}
 
-      {/* Error */}
-      {error && (
-        <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">
-          <AlertCircle className="size-4 shrink-0 mt-0.5" />
-          {error}
-        </div>
-      )}
+      {summary && summary.tables > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {[
+            { label: 'Tables', value: summary.tables },
+            { label: 'Columns described', value: `${summary.coverage_pct}%`, sub: `${summary.documented} of ${summary.columns}` },
+            { label: 'Tables with no descriptions', value: summary.tables_undocumented, warn: summary.tables_undocumented > 0 },
+            { label: 'Tables with no note', value: summary.tables_without_notes, warn: summary.tables_without_notes > 0 },
+          ].map(s => (
+            <div key={s.label} className="bg-white border border-slate-200 rounded-2xl p-4">
+              <p className="text-xs text-slate-600">{s.label}</p>
+              <p className={`text-2xl font-bold mt-1 ${s.warn ? 'text-amber-700' : 'text-slate-900'}`}>{s.value}</p>
+              {s.sub && <p className="text-xs text-slate-500">{s.sub}</p>}
+            </div>))}
+        </div>)}
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
-        <input
-          type="text"
-          placeholder="Search tables…"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="w-full pl-9 pr-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-400 bg-white"
-        />
+      <div className="space-y-3">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-500" />
+          <input type="text" aria-label="Search tables" placeholder="Search by table name, note or tag…" value={search} onChange={e => setSearch(e.target.value)}
+            className="w-full pl-9 pr-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-400 bg-white" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {chip('all', 'All')}{chip('none', 'Not described')}{chip('partial', 'Partly described')}{chip('full', 'Fully described')}
+          <label className="ml-auto text-xs text-slate-700 flex items-center gap-2">Sort by
+            <select value={sort} onChange={e => setSort(e.target.value as Sort)} className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white">
+              <option value="name">Name</option><option value="rows">Most rows</option><option value="coverage">Least described</option>
+            </select>
+          </label>
+        </div>
       </div>
 
-      {/* Content */}
       {loading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="size-8 animate-spin text-slate-300" />
-        </div>
-      ) : filteredTables.length === 0 ? (
+        <div className="flex items-center justify-center py-16"><Loader2 className="size-8 animate-spin text-slate-400" /></div>
+      ) : shown.length === 0 ? (
         <div className="text-center py-16 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
-          <BookOpen className="size-10 text-slate-300 mx-auto mb-3" />
-          <p className="font-bold text-slate-500">
-            {tables.length === 0 ? 'No tables documented yet' : 'No tables match your search'}
-          </p>
-          <p className="text-sm text-slate-400 mt-1">
-            {tables.length === 0
-              ? 'Import data first — AI descriptions are generated automatically on upload.'
-              : 'Try a different search term.'}
-          </p>
+          <BookOpen className="size-10 text-slate-400 mx-auto mb-3" />
+          <p className="font-bold text-slate-700">{tables.length === 0 ? 'No tables yet' : 'No tables match'}</p>
+          <p className="text-sm text-slate-600 mt-1">{tables.length === 0 ? 'Import data or connect a database and your tables will appear here.' : 'Try a different search or filter.'}</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredTables.map(tableName => {
-            const cols = columns[tableName] ?? [];
+          {shown.map(t => {
+            const open = selected === t.table_name;
+            const d = details[t.table_name];
+            const cols = d ? (onlyMissing ? d.columns.filter(c => !c.description) : d.columns) : [];
             return (
-              <TableSection
-                key={tableName}
-                tableName={tableName}
-                freshness={freshness[tableName]}
-                onSelect={() => handleSelect(tableName)}
-                selected={selected === tableName}
-                descCount={cols.filter(c => c.description).length}
-                onRegenerate={handleRegenerate}
-                regenerating={regenFor === tableName}
-              >
-                {colLoading === tableName ? (
-                  <div className="flex items-center justify-center py-6">
-                    <Loader2 className="size-5 animate-spin text-slate-300" />
-                  </div>
-                ) : cols.length === 0 ? (
-                  <p className="text-sm text-slate-400 py-4 text-center italic">
-                    No column descriptions yet — click AI Refresh to generate them.
-                  </p>
-                ) : (
-                  <div className="pt-2">
-                    {cols.map(col => (
-                      <ColumnRow
-                        key={col.column_name}
-                        entry={col}
-                        onSave={(colName, desc) => handleSave(tableName, colName, desc)}
-                        onNavigate={onNavigate}
-                      />
-                    ))}
-                  </div>
-                )}
-              </TableSection>
-            );
+              <div key={t.table_name} className={`bg-white border rounded-2xl overflow-hidden ${open ? 'border-blue-300 shadow-md' : 'border-slate-200'}`}>
+                <div className="flex items-center gap-3 p-4">
+                  <button type="button" onClick={() => select(t.table_name)} aria-expanded={open} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+                    <div className="p-2 bg-slate-100 rounded-xl shrink-0"><Database className="size-4 text-slate-700" /></div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-x-3 gap-y-1 flex-wrap">
+                        <span className="font-bold text-slate-900 font-mono text-sm break-all">{t.table_name}</span>
+                        <span className="text-xs text-slate-600">{fmtRows(t.rows)} rows · {t.column_count} columns</span>
+                        {t.last_updated && <span className="flex items-center gap-1 text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full"><Clock className="size-2.5" />Updated {timeAgo(t.last_updated)}</span>}
+                      </div>
+                      {t.description && <p className="text-xs text-slate-600 mt-0.5 truncate">{t.description}</p>}
+                      {t.tags.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{t.tags.map(g => <span key={g} className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700">#{g}</span>)}</div>}
+                    </div>
+                    <CoverageBar pct={coverage(t)} />
+                    {open ? <ChevronUp className="size-4 text-slate-500 shrink-0" /> : <ChevronDown className="size-4 text-slate-500 shrink-0" />}
+                  </button>
+                </div>
+                {open && (
+                  <div className="px-4 pb-4 border-t border-slate-100">
+                    {detailLoading === t.table_name && !d ? (
+                      <div className="flex justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div>
+                    ) : d && (
+                      <>
+                        <TableNotes key={`${d.table_name}-${d.description}-${d.owner}-${d.tags.join()}`} detail={d}
+                          onSaved={m => { setDetails(p => ({ ...p, [d.table_name]: { ...d, ...m } })); setTables(p => p.map(x => x.table_name === d.table_name ? { ...x, ...m } : x)); }} />
+                        <div className="flex flex-wrap items-center gap-2 py-2 border-t border-slate-100">
+                          <button onClick={() => regenerate(t.table_name)} disabled={regenFor === t.table_name}
+                            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-violet-800 bg-violet-50 hover:bg-violet-100 rounded-lg disabled:opacity-50" title="Let the AI rewrite the descriptions it wrote before. Your own edits are kept.">
+                            {regenFor === t.table_name ? <Loader2 className="size-3 animate-spin" /> : <Sparkles className="size-3" />} {regenFor === t.table_name ? 'Working…' : 'Describe with AI'}
+                          </button>
+                          {onAsk && <button onClick={() => onAsk(`Give me an overview of the ${t.table_name} table`)} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-lg"><MessageSquare className="size-3" /> Ask about this table</button>}
+                          <label className="ml-auto text-xs text-slate-700 flex items-center gap-1.5"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} /> Only columns without a description</label>
+                        </div>
+                        {cols.length === 0
+                          ? <p className="text-sm text-slate-600 py-4 text-center italic">{onlyMissing ? 'Every column has a description.' : 'This table has no columns.'}</p>
+                          : cols.map(c => <ColumnRow key={c.column_name} col={c} table={d.table_name} onSave={(col, desc) => saveColumn(d.table_name, col, desc)} onNavigate={onNavigate} />)}
+                      </>
+                    )}
+                  </div>)}
+              </div>);
           })}
-        </div>
-      )}
+        </div>)}
 
-      {/* How it helps */}
       <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5 space-y-2">
-        <h3 className="font-bold text-blue-800 text-sm flex items-center gap-2">
-          <Sparkles className="size-4" /> How the catalog improves AI queries
-        </h3>
-        <ul className="text-sm text-blue-700/80 space-y-1 list-disc list-inside">
-          <li>Column descriptions are injected into the AI system prompt when a query references the table.</li>
-          <li>The AI uses descriptions to map natural-language terms to the correct columns.</li>
-          <li>Manual edits take precedence over AI-generated descriptions.</li>
-          <li>Click <strong>AI Refresh</strong> to re-generate descriptions after schema changes.</li>
+        <h3 className="font-bold text-blue-900 text-sm flex items-center gap-2"><Sparkles className="size-4" /> How the catalog improves answers</h3>
+        <ul className="text-sm text-blue-900/90 space-y-1 list-disc list-inside">
+          <li>Vela reads your descriptions when a question touches a table, so it picks the right columns.</li>
+          <li>Your own edits always win over AI text, and “Describe with AI” never overwrites them.</li>
+          <li>Start with the tables you ask about most. A one-line note on each table already helps.</li>
         </ul>
       </div>
     </div>

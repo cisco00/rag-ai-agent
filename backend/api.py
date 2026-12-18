@@ -77,6 +77,7 @@ from routers import investigations as investigations_router
 from routers import recommendations as recommendations_router
 from routers import bi_overview as bi_overview_router
 from routers import knowledge as knowledge_router
+from routers import catalog as catalog_router
 
 load_dotenv()
 
@@ -639,6 +640,7 @@ app.include_router(investigations_router.router,                         tags=["
 app.include_router(recommendations_router.router,                        tags=["Recommendations"])
 app.include_router(bi_overview_router.router,                            tags=["BI Overview"])
 app.include_router(knowledge_router.router,                               tags=["Business Knowledge"])
+app.include_router(catalog_router.router,                                 tags=["Data Catalog"])
 app.include_router(llm_router.router,                                    tags=["LLM"])
 
 

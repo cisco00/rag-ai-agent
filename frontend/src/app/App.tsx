@@ -667,7 +667,7 @@ export default function App() {
               <TwoFactorSettings />
             </div>
           )}
-          {currentView === 'catalog' && <DataCatalog onNavigate={(view) => setCurrentView(view as any)} />}
+          {currentView === 'catalog' && <DataCatalog onNavigate={(view) => setCurrentView(view as any)} onAsk={(q) => { setInitialQuery(q); setCurrentView('query'); }} />}
           {currentView === 'permissions' && <DataPermissions />}
           {currentView === 'audit' && (
             isOrgAdmin

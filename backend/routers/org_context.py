@@ -998,6 +998,7 @@ async def update_column_description(
     column_name: str,
     body: dict = Body(...),
     org=Depends(get_current_org),
+    user=Depends(require_permission("WRITE_DATA")),
 ):
     """Manually update a column description (marks it as human-edited)."""
     description = body.get("description", "").strip()

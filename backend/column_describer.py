@@ -89,8 +89,10 @@ def generate_and_store_descriptions(
                     column_name=col_name,
                 ).first()
 
+                if existing and existing.generated_by == 'manual':
+                    continue   # a person wrote this: never overwrite it, even on a forced refresh
                 if existing and not force:
-                    continue   # keep human-edited descriptions
+                    continue
 
                 samples = sample_map.get(col_name, [])
                 sample_json = json.dumps(samples, default=str)
@@ -113,8 +115,8 @@ def generate_and_store_descriptions(
                 written += 1
 
         logger.info(
-            "column_describer: wrote %d description(s) for %s.%s (org %d)",
-            written, table_name, col_name, org_id,
+            "column_describer: wrote %d description(s) for %s (org %d)",
+            written, table_name, org_id,
         )
         return written
 

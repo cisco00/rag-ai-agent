@@ -266,6 +266,19 @@ class ColumnDescription(Base):
         return f"<ColumnDescription(org={self.org_id}, table='{self.table_name}', col='{self.column_name}')>"
 
 
+class CatalogTableMeta(Base):
+    """Human notes about a whole table in the Data Catalog: what it is, who owns it, tags."""
+    __tablename__ = 'catalog_table_meta'
+
+    id          = Column(Integer, primary_key=True)
+    org_id      = Column(Integer, nullable=False, index=True)
+    table_name  = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    owner       = Column(String(255), nullable=True)
+    tags        = Column(Text, nullable=True)      # JSON array of short strings
+    updated_at  = Column(DateTime, default=_utcnow, nullable=False)
+
+
 class ChatSession(Base):
     __tablename__ = 'chat_sessions'
 
