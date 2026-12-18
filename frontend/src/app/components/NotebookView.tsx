@@ -11,8 +11,10 @@
  *   7. Last modified      — relative timestamps in the sidebar list
  */
 
+import { SqlEditor, type SqlSchema } from './SqlEditor';
+import { useSqlSchema } from '../../lib/useSqlSchema';
 import {
-  useState, useEffect, useRef, useCallback, KeyboardEvent,
+  useState, useEffect, useRef, useCallback,
 } from 'react';
 import {
   BookOpen, Plus, Trash2, Play, ChevronDown, ChevronUp, Loader2,
@@ -214,8 +216,9 @@ function PinModal({
 function SqlCell({
   cell, onRun, onChange, onDelete, onMoveUp, onMoveDown,
   onDuplicate, onToggleCollapse, onAiPromptChange, onGenerateSql, onExportCsv, onPinClick,
-  isFirst, isLast,
+  isFirst, isLast, schema,
 }: {
+  schema?: SqlSchema;
   cell: Cell;
   onRun: () => void;
   onChange: (content: string) => void;
@@ -233,18 +236,6 @@ function SqlCell({
 }) {
   const [copied, setCopied] = useState(false);
   const [showAi, setShowAi] = useState(false);
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); onRun(); }
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const ta = e.currentTarget;
-      const start = ta.selectionStart;
-      const end   = ta.selectionEnd;
-      onChange(ta.value.substring(0, start) + '  ' + ta.value.substring(end));
-      requestAnimationFrame(() => { ta.selectionStart = ta.selectionEnd = start + 2; });
-    }
-  };
 
   const copySQL = () => {
     navigator.clipboard.writeText(cell.content).then(() => {
@@ -330,17 +321,19 @@ function SqlCell({
             </div>
           </div>
         )}
-        <textarea
+        <SqlEditor
           value={cell.content}
-          onChange={e => onChange(e.target.value)}
-          onKeyDown={handleKeyDown}
-          spellCheck={false}
-          rows={Math.max(3, cell.content.split('\n').length + 1)}
-          placeholder="SELECT * FROM ..."
-          className="w-full px-4 py-3 font-mono text-sm text-gray-800 bg-white resize-none focus:outline-none focus:ring-0 leading-relaxed placeholder:text-gray-300"
+          onChange={onChange}
+          onRun={onRun}
+          schema={schema}
+          autoHeight
+          darkMode={false}
+          runOnShiftEnter
+          placeholder="SELECT * FROM …   (type to see tables and columns, Ctrl+Space for all suggestions)"
+          className="w-full bg-white"
         />
         <div className="absolute bottom-2 right-3 flex items-center gap-2">
-          <span className="text-[10px] text-gray-300 hidden group-hover:inline">Shift+Enter to run</span>
+          <span className="text-[10px] text-gray-400 hidden group-hover:inline">Shift+Enter to run · Tab to accept a suggestion</span>
           <button
             onClick={onRun}
             disabled={cell.running}
@@ -544,6 +537,7 @@ function AddCellBar({ onAdd }: { onAdd: (type: CellType) => void }) {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function NotebookView({ apiKey: _apiKey }: { apiKey: string }) {
+  const sqlSchema = useSqlSchema();
   const [notebooks, setNotebooks]       = useState<Notebook[]>([]);
   const [activeId, setActiveId]         = useState<number | null>(null);
   const [title, setTitle]               = useState('Untitled Notebook');
@@ -941,6 +935,7 @@ export function NotebookView({ apiKey: _apiKey }: { apiKey: string }) {
                       onPinClick={() => setPinCell(cell)}
                       isFirst={idx === 0}
                       isLast={idx === cells.length - 1}
+                      schema={sqlSchema}
                     />
                   ) : (
                     <MarkdownCell

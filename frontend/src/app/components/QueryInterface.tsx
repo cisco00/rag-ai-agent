@@ -39,6 +39,7 @@ import { ExportModal } from './ExportModal';
 import { SaveTemplateModal } from './SaveTemplateModal';
 import { DataAccessModal } from './DataAccessModal';
 import { SqlEditor } from './SqlEditor';
+import { useSqlSchema } from '../../lib/useSqlSchema';
 
 // ── CSV / Excel download helpers ──────────────────────────────────────────────
 
@@ -157,6 +158,7 @@ interface Message {
 }
 
 export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavigate, user }: QueryInterfaceProps) {
+  const sqlSchemaForEditor = useSqlSchema();
   const hasManageDashboards = Array.isArray(user?.permissions) && user.permissions.includes('MANAGE_DASHBOARDS');
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -1527,6 +1529,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
                 value={editableSql}
                 onChange={v => !sqlRunning && setEditableSql(v)}
                 onRun={runCorrectedSql}
+                schema={sqlSchemaForEditor}
                 height="260px"
                 placeholder="SELECT …"
                 darkMode={true}

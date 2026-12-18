@@ -17,14 +17,15 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, placeholder as cmPlaceholder, lineNumbers, highlightActiveLine } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { sql } from '@codemirror/lang-sql';
-import { autocompletion, completionKeymap, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
+import {
+  autocompletion, completionKeymap, acceptCompletion, snippetCompletion,
+  CompletionContext, CompletionResult, Completion,
+} from '@codemirror/autocomplete';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
+import { suggest, SqlSchema, Suggestion } from '../../lib/sqlComplete';
 
-export interface SqlSchema {
-  tables: string[];
-  columns: Record<string, string[]>;   // table → column names
-}
+export type { SqlSchema };
 
 interface SqlEditorProps {
   value: string;
@@ -33,55 +34,34 @@ interface SqlEditorProps {
   schema?: SqlSchema;
   readOnly?: boolean;
   height?: string;
+  /** Grow with the content (up to maxHeight) instead of using a fixed height. */
+  autoHeight?: boolean;
+  minHeight?: string;
+  maxHeight?: string;
   placeholder?: string;
   darkMode?: boolean;
+  /** Also run on Shift+Enter (notebook convention). */
+  runOnShiftEnter?: boolean;
+  className?: string;
 }
 
-function buildCompletionSource(schema?: SqlSchema) {
-  if (!schema) return undefined;
+function toCompletion(o: Suggestion): Completion {
+  if (o.snippet) {
+    return snippetCompletion(o.snippet, { label: o.label, type: o.type, detail: o.detail, boost: o.boost });
+  }
+  return { label: o.label, type: o.type, detail: o.detail, apply: o.apply, boost: o.boost };
+}
 
-  const tableNames = schema.tables;
-  const columnMap  = schema.columns;
-
+/** Completion source that reads the *current* schema on every call (it may load after the editor is created). */
+function buildCompletionSource(getSchema: () => SqlSchema | undefined) {
   return (ctx: CompletionContext): CompletionResult | null => {
-    // Match word at cursor (letters, digits, underscore, dot)
-    const word = ctx.matchBefore(/[\w.]+/);
-    if (!word) return null;
-    if (word.from === word.to && !ctx.explicit) return null;
-
-    const text  = word.text;
-    const dotIdx = text.lastIndexOf('.');
-
-    // After a dot: suggest columns for the named table
-    if (dotIdx > 0) {
-      const tablePart = text.slice(0, dotIdx).toLowerCase();
-      const match = tableNames.find(t => t.toLowerCase() === tablePart);
-      if (match) {
-        const cols = columnMap[match] ?? [];
-        return {
-          from: word.from + dotIdx + 1,
-          options: cols.map(c => ({ label: c, type: 'property' })),
-          filter: true,
-        };
-      }
-      return null;
-    }
-
-    // No dot: suggest SQL keywords + table names
-    const keywords = [
-      'SELECT', 'FROM', 'WHERE', 'JOIN', 'LEFT JOIN', 'INNER JOIN', 'GROUP BY',
-      'ORDER BY', 'HAVING', 'LIMIT', 'OFFSET', 'DISTINCT', 'COUNT', 'SUM',
-      'AVG', 'MIN', 'MAX', 'AS', 'ON', 'AND', 'OR', 'NOT', 'IN', 'LIKE',
-      'BETWEEN', 'IS NULL', 'IS NOT NULL', 'WITH', 'UNION', 'CASE', 'WHEN',
-      'THEN', 'ELSE', 'END', 'CAST', 'COALESCE', 'NULLIF',
-    ];
-
-    const options = [
-      ...keywords.map(k => ({ label: k, type: 'keyword' })),
-      ...tableNames.map(t => ({ label: t, type: 'type' })),
-    ];
-
-    return { from: word.from, options, filter: true };
+    const res = suggest(getSchema(), ctx.state.doc.toString(), ctx.pos, ctx.explicit);
+    if (!res) return null;
+    return {
+      from: res.from,
+      options: res.options.map(toCompletion),
+      validFor: /^"?[\w]*$/,
+    };
   };
 }
 
@@ -92,41 +72,49 @@ export function SqlEditor({
   schema,
   readOnly = false,
   height = '160px',
+  autoHeight = false,
+  minHeight = '84px',
+  maxHeight = '420px',
   placeholder = 'SELECT * FROM …',
   darkMode = true,
+  runOnShiftEnter = false,
+  className,
 }: SqlEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef      = useRef<EditorView | null>(null);
   const onChangeRef  = useRef(onChange);
   const onRunRef     = useRef(onRun);
+  const schemaRef    = useRef(schema);
 
-  // Keep callbacks current without recreating the editor
+  // Keep callbacks and schema current without recreating the editor
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
   useEffect(() => { onRunRef.current = onRun; }, [onRun]);
+  useEffect(() => { schemaRef.current = schema; }, [schema]);
 
   const initEditor = useCallback(() => {
     if (!containerRef.current) return;
 
-    const completionSource = buildCompletionSource(schema);
+    const runKey = () => { onRunRef.current?.(); return true; };
 
     const extensions = [
       history(),
       lineNumbers(),
       highlightActiveLine(),
       keymap.of([
+        { key: 'Mod-Enter', run: runKey },
+        ...(runOnShiftEnter ? [{ key: 'Shift-Enter', run: runKey }] : []),
+        { key: 'Tab', run: acceptCompletion },        // Tab accepts the highlighted suggestion
+        ...completionKeymap,
         ...defaultKeymap,
         ...historyKeymap,
-        ...completionKeymap,
         indentWithTab,
-        {
-          key: 'Mod-Enter',
-          run: () => { onRunRef.current?.(); return true; },
-        },
       ]),
       sql(),
       autocompletion({
-        override: completionSource ? [completionSource] : undefined,
+        override: [buildCompletionSource(() => schemaRef.current)],
         activateOnTyping: true,
+        icons: true,
+        maxRenderedOptions: 60,
       }),
       EditorView.updateListener.of(update => {
         if (update.docChanged && onChangeRef.current) {
@@ -134,10 +122,14 @@ export function SqlEditor({
         }
       }),
       EditorView.theme({
-        '&': { height, fontSize: '13px', borderRadius: '0.75rem', overflow: 'hidden' },
+        '&': autoHeight
+          ? { minHeight, maxHeight, fontSize: '13px' }
+          : { height, fontSize: '13px', borderRadius: '0.75rem', overflow: 'hidden' },
         '.cm-scroller': { overflow: 'auto', fontFamily: "'JetBrains Mono', 'Fira Code', monospace" },
         '.cm-content': { padding: '12px 0' },
         '.cm-line': { padding: '0 12px' },
+        '.cm-tooltip.cm-tooltip-autocomplete': { fontSize: '12px' },
+        '.cm-completionDetail': { marginLeft: '1em', opacity: 0.6, fontStyle: 'normal' },
       }),
       cmPlaceholder(placeholder),
       ...(darkMode
@@ -171,8 +163,8 @@ export function SqlEditor({
   return (
     <div
       ref={containerRef}
-      className="rounded-xl overflow-hidden border border-gray-700/60 focus-within:border-blue-500/60 transition-colors"
-      style={{ height }}
+      className={className ?? 'rounded-xl overflow-hidden border border-gray-700/60 focus-within:border-blue-500/60 transition-colors'}
+      style={autoHeight ? undefined : { height }}
     />
   );
 }
