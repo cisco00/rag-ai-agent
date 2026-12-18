@@ -1,3 +1,4 @@
+import { ErrorBoundary } from './components/ErrorBoundary';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Menu, Loader2 } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
@@ -541,6 +542,7 @@ export default function App() {
         )}
 
         <main className="flex-1 overflow-auto">
+          <ErrorBoundary resetKey={currentView}>
           <Suspense fallback={<div className="flex-1 flex items-center justify-center h-full"><Loader2 className="size-8 animate-spin text-indigo-400" /></div>}>
           {currentView === 'dashboard' && (
             <Dashboard
@@ -702,6 +704,7 @@ export default function App() {
           )}
           {currentView === 'api-keys' && <ApiKeyManager />}
           </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
 

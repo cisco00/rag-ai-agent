@@ -171,6 +171,14 @@ async function request<T>(path: string, options: RequestInit = {}, as?: 'blob'):
 
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
+      // fetch() rejects with a bare TypeError ("Failed to fetch", "Load failed", "NetworkError…") when offline
+      if (err instanceof TypeError || /failed to fetch|load failed|networkerror|network request failed/i.test(lastError.message)) {
+        lastError = new Error(
+          typeof navigator !== 'undefined' && navigator.onLine === false
+            ? "You're offline. Check your internet connection and try again."
+            : "Can't reach the server right now. Check your connection and try again.");
+        (lastError as any).isNetworkError = true;
+      }
 
       if (attempt < maxRetries && desktopMode) {
         console.warn(`[api] Attempt ${attempt}/${maxRetries} failed for ${path}. Retrying in ${retryDelay}ms...`, lastError.message);
