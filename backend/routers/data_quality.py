@@ -44,6 +44,39 @@ def _ensure_table(engine):
     _Base.metadata.create_all(engine, tables=[DQSnapshot.__table__])
 
 
+def normalize_profile(p: dict) -> dict:
+    """Stable snapshot shape: {row_count, columns:[{name, dtype, null_pct (0-1), mean, std, min, max, distinct_count}]}.
+
+    profiler.profile_table returns columns as a dict keyed by name with null_pct in percent and total_rows;
+    snapshots, drift checks and the screen all work with a list and fractions. Accepts either shape.
+    """
+    p = p or {}
+    cols = p.get("columns") or []
+    if isinstance(cols, dict):
+        cols = [dict(v or {}, name=k) for k, v in cols.items()]
+        pct_scale = 0.01                      # profiler reports percent
+    else:
+        pct_scale = 1.0                       # already normalised
+    out = []
+    for c in cols:
+        if not isinstance(c, dict):
+            continue
+        np_ = c.get("null_pct")
+        out.append({
+            "name": c.get("name"),
+            "dtype": c.get("dtype") or c.get("data_type") or c.get("type"),
+            "kind": c.get("kind"),
+            "null_pct": None if np_ is None else float(np_) * pct_scale,
+            "mean": c.get("mean"),
+            "std": c.get("std", c.get("std_dev")),
+            "min": c.get("min"),
+            "max": c.get("max"),
+            "distinct_count": c.get("distinct_count"),
+        })
+    return {"table": p.get("table"), "row_count": p.get("row_count", p.get("total_rows")),
+            "profiled_at": p.get("profiled_at"), "columns": out}
+
+
 # ── Drift detection helpers ───────────────────────────────────────────────────
 
 _NULL_DRIFT_THRESH  = 0.10   # 10 pp change in null rate → alert
@@ -134,6 +167,7 @@ async def take_snapshot(
     except Exception as exc:
         raise HTTPException(500, f"Profiling failed: {exc}")
 
+    profile = normalize_profile(profile)
     profile_json = json.dumps(profile, default=str)
 
     with get_db() as db:
@@ -147,20 +181,21 @@ async def take_snapshot(
             .order_by(DQSnapshot.created_at.desc())
             .first()
         )
-        prev_profile = json.loads(prev_snap.profile) if prev_snap else None
+        prev_profile = normalize_profile(json.loads(prev_snap.profile)) if prev_snap else None
 
         # Persist new snapshot
         snap = DQSnapshot(org_id=org.id, table_name=table_name, profile=profile_json)
         db.add(snap)
         db.commit()
         db.refresh(snap)
+        snap_id, created = snap.id, snap.created_at
 
     alerts = _drift_alerts(prev_profile, profile) if prev_profile else []
 
     return {
-        "snapshot_id": snap.id,
+        "snapshot_id": snap_id,
         "table_name":  table_name,
-        "created_at":  snap.created_at.isoformat(),
+        "created_at":  created.isoformat(),
         "profile":     profile,
         "drift_alerts": alerts,
         "has_baseline": prev_profile is not None,
@@ -188,7 +223,7 @@ async def snapshot_history(
 
     history = []
     for r in rows:
-        p = json.loads(r.profile)
+        p = normalize_profile(json.loads(r.profile))
         history.append({
             "snapshot_id": r.id,
             "created_at":  r.created_at.isoformat(),
