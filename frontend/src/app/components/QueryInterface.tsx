@@ -40,6 +40,7 @@ import { SaveTemplateModal } from './SaveTemplateModal';
 import { DataAccessModal } from './DataAccessModal';
 import { SqlEditor } from './SqlEditor';
 import { useSqlSchema } from '../../lib/useSqlSchema';
+import { AnswerReport } from './AnswerReport';
 
 // ── CSV / Excel download helpers ──────────────────────────────────────────────
 
@@ -952,9 +953,11 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
                     </div>
                   )}
 
-                  <p className={`text-sm md:text-base ${message.role === 'user' ? 'text-white' : 'text-gray-900'}`}>
-                    {message.content}
-                  </p>
+                  {message.role === 'user' ? (
+                    <p className="text-sm md:text-base text-white">{message.content}</p>
+                  ) : (
+                    <AnswerReport text={message.content} />
+                  )}
 
                   {message.visualization && (
                     <div className="mt-4 overflow-x-auto">

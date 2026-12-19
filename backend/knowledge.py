@@ -399,6 +399,13 @@ def answer_context(org, question: str, result: Dict[str, Any], history_id: Optio
                     used_segments.append({"name": g.name, "condition": g.where_clause, "table": g.table_name})
             verification = _verification_for(s, oid, history_id)
 
+        try:
+            from report_check import figures_note
+            extra = figures_note(result.get("text") or "", rows)
+            if extra:
+                notes = list(notes) + [extra]
+        except Exception as exc:
+            logger.info("figure check skipped: %s", exc)
         out["data_notes"] = notes
         out["provenance"] = {
             "sql": sql or None,
