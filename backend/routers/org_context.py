@@ -471,7 +471,7 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
             except Exception as e:
                 logger.error(f"Failed to save assistant message: {e}")
 
-        _ctx = {"data_notes": [], "provenance": None}
+        _ctx = {"data_notes": [], "provenance": None, "fact_check": None}
         if result.get("status", "success") == "success" and not request.verify_only:
             from knowledge import answer_context
             _ctx = await run_in_threadpool(answer_context, org, request.query, result, history_id)
@@ -486,6 +486,7 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
             query_id=history_id,
             data_notes=_ctx["data_notes"] or None,
             provenance=_ctx["provenance"],
+            fact_check=_ctx.get("fact_check"),
         )
     finally:
         agent.close()
@@ -655,6 +656,7 @@ async def stream_query(request: QueryRequest, org=Depends(get_current_org), user
                     _ctx = answer_context(org, request.query, result, result.get("query_id"))
                     result["data_notes"] = _ctx["data_notes"]
                     result["provenance"] = _ctx["provenance"]
+                    result["fact_check"] = _ctx.get("fact_check")
                 except Exception as _ce:
                     logger.warning(f"answer context skipped: {_ce}")
 

@@ -366,7 +366,7 @@ def answer_context(org, question: str, result: Dict[str, Any], history_id: Optio
     Extra information shown with an answer. Never raises — answers must not fail because
     this could not be built.  Returns {"data_notes": [...], "provenance": {...}}.
     """
-    out: Dict[str, Any] = {"data_notes": [], "provenance": None}
+    out: Dict[str, Any] = {"data_notes": [], "provenance": None, "fact_check": None}
     try:
         oid = org_id_of(org)
         sql = result.get("sql_query") or ""
@@ -400,10 +400,8 @@ def answer_context(org, question: str, result: Dict[str, Any], history_id: Optio
             verification = _verification_for(s, oid, history_id)
 
         try:
-            from report_check import figures_note
-            extra = figures_note(result.get("text") or "", rows)
-            if extra:
-                notes = list(notes) + [extra]
+            from fact_check import quick_check
+            out["fact_check"] = quick_check(result.get("text") or "", rows)
         except Exception as exc:
             logger.info("figure check skipped: %s", exc)
         out["data_notes"] = notes

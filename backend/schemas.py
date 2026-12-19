@@ -82,6 +82,7 @@ class QueryResponse(BaseModel):
     query_id: Optional[int] = None   # ID in query_history, used for Save/bookmark
     data_notes: Optional[List[str]] = None      # data-quality warnings for the tables used
     provenance: Optional[Dict[str, Any]] = None  # 'show your work' details
+    fact_check: Optional[Dict[str, Any]] = None  # quick number check of the answer (fact_check.py)
     # Alias 'text' so the frontend can use response.text interchangeably
     @property
     def text(self) -> str:

@@ -40,7 +40,8 @@ import { SaveTemplateModal } from './SaveTemplateModal';
 import { DataAccessModal } from './DataAccessModal';
 import { SqlEditor } from './SqlEditor';
 import { useSqlSchema } from '../../lib/useSqlSchema';
-import { AnswerReport } from './AnswerReport';
+import { AnswerReport, parseReport } from './AnswerReport';
+import { FactCheckBadge, type FactCheck } from './FactCheckBadge';
 
 // ── CSV / Excel download helpers ──────────────────────────────────────────────
 
@@ -156,6 +157,7 @@ interface Message {
   thinkingProcess?: any[];
   dataNotes?: string[];
   provenance?: Provenance | null;
+  factCheck?: FactCheck | null;
 }
 
 export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavigate, user }: QueryInterfaceProps) {
@@ -526,6 +528,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
         thinkingProcess: finalResult.thinking_process || thinkingSteps,
         dataNotes: finalResult.data_notes || undefined,
         provenance: finalResult.provenance || null,
+        factCheck: finalResult.fact_check || null,
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
@@ -552,6 +555,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
           thinkingProcess: response.thinking_process,
           dataNotes: response.data_notes || undefined,
           provenance: response.provenance || null,
+          factCheck: response.fact_check || null,
         };
         setMessages((prev) => [...prev, assistantMessage]);
       } catch (fallbackErr: any) {
@@ -957,6 +961,11 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
                     <p className="text-sm md:text-base text-white">{message.content}</p>
                   ) : (
                     <AnswerReport text={message.content} />
+                  )}
+
+                  {message.role === 'assistant' && (message.factCheck || (message.sqlQuery && parseReport(message.content))) && (
+                    <FactCheckBadge initial={message.factCheck} question={message.originalQuery} text={message.content}
+                      sql={message.sqlQuery} auto={!!message.sqlQuery && !!parseReport(message.content)} />
                   )}
 
                   {message.visualization && (
