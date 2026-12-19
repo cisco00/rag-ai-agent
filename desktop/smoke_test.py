@@ -121,6 +121,37 @@ s, b = call("POST", "/export/pdf", {"query": "Revenue by region", "response": "W
                                     "visualization": {"type": "table", "data": [{"region": "West", "revenue": 10}]}}, timeout=120)
 check("PDF export", s == 200 and b[:4] == b"%PDF", f"{s} {b[:80]!r}")
 
+# ── data catalog ────────────────────────────────────────────────────────────
+s, b = call("GET", "/catalog/overview")
+tabs = {t["table_name"]: t for t in js(b).get("tables", [])} if s == 200 else {}
+check("catalog lists the imported table with its row count", "orders_test" in tabs and tabs["orders_test"]["rows"] == 40, f"{s} {b[:200]!r}")
+s, b = call("GET", "/catalog/tables/orders_test")
+cols = {c["column_name"]: c for c in js(b).get("columns", [])} if s == 200 else {}
+check("catalog shows every column with its type", {"order_id", "region", "amount"} <= set(cols) and cols.get("amount", {}).get("data_type"), f"{s} {b[:200]!r}")
+s, b = call("PUT", "/catalog/tables/orders_test", {"description": "One row per order", "owner": "Ops", "tags": ["Sales", "sales", "core"]})
+check("catalog: save a table note and tags", s == 200 and js(b).get("tags") == ["sales", "core"], f"{s} {b[:200]!r}")
+s, b = call("GET", "/catalog/export?format=csv")
+check("catalog: CSV export", s == 200 and b"orders_test" in b and b"One row per order" in b, f"{s} {b[:120]!r}")
+s, b = call("GET", "/catalog/tables/does_not_exist")
+check("catalog: unknown table is a clean 404", s == 404, f"{s} {b[:120]!r}")
+
+# ── fact check (no LLM key here: the model layers must degrade gracefully, the code layers must still work) ──
+west = sum(10 + i for i in range(1, 41) if i % 2)
+east = sum(10 + i for i in range(1, 41) if not i % 2)
+sql = "SELECT region, SUM(amount) AS revenue FROM orders_test GROUP BY region"
+good = f"West made ${west:,.2f} and East made ${east:,.2f}."
+s, b = call("POST", "/fact-check", {"question": "revenue by region", "response": good, "sql_query": sql}, timeout=120)
+d = js(b)
+check("fact check: correct figures verify", s == 200 and d.get("numbers_checked") and d.get("verified_figures", 0) >= 2 and d.get("status") == "ok", f"{s} {b[:300]!r}")
+bad = f"West made ${east:,.2f}. Expansion unlocks $15,000 of new spend."
+s, b = call("POST", "/fact-check", {"question": "revenue by region", "response": bad, "sql_query": sql}, timeout=120)
+d = js(b)
+check("fact check: wrong-category and invented figures are flagged", s == 200 and d.get("status") == "issues" and len(d.get("flags", [])) >= 2, f"{s} {b[:300]!r}")
+s, b = call("POST", "/fact-check", {"question": "revenue last month", "response": "It was $1.", "sql_query": "SELECT SUM(amount) FROM orders_test"}, timeout=120)
+check("fact check: SQL rule finds the missing date filter", s == 200 and any(f["kind"] == "sql" for f in js(b).get("flags", [])), f"{s} {b[:300]!r}")
+s, b = call("POST", "/fact-check", {"question": "x", "response": ""})
+check("fact check: empty answer is rejected cleanly", s == 422, f"{s} {b[:120]!r}")
+
 # ── AI query without a key must fail politely, not crash ────────────────────
 s, b = call("POST", "/query", {"query": "How many orders are there?"}, timeout=120)
 check("AI query without a key gives a clear error (no crash)", s in (200, 400, 401, 402, 422, 429, 503), f"{s} {b[:200]!r}")
