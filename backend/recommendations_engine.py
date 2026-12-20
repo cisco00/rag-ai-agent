@@ -74,8 +74,9 @@ def _ensure_schema() -> None:
     try:
         from models import get_db
         from sqlalchemy import text as sa_text
+        from admin_sql import portable_ddl
         with get_db() as db:
-            for stmt in _SCHEMA_SQL.strip().split(";"):
+            for stmt in portable_ddl(_SCHEMA_SQL).strip().split(";"):
                 stmt = stmt.strip()
                 if stmt:
                     db.execute(sa_text(stmt))

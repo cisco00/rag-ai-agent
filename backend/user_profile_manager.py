@@ -104,9 +104,9 @@ def _create_profile_row(db, user_id: int, org_id: int) -> dict:
     now = _now()
     db.execute(
         sa_text(
-            "INSERT OR IGNORE INTO user_profiles "
+            "INSERT INTO user_profiles "
             "(user_id, org_id, query_count, created_at, updated_at) "
-            "VALUES (:uid, :oid, 0, :now, :now)"
+            "VALUES (:uid, :oid, 0, :now, :now) ON CONFLICT DO NOTHING"
         ),
         {"uid": user_id, "oid": org_id, "now": now},
     )

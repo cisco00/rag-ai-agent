@@ -107,3 +107,16 @@ def serial_pk(engine=None) -> str:
         import models
         engine = models.engine
     return "SERIAL PRIMARY KEY" if engine.dialect.name == "postgresql" else "INTEGER PRIMARY KEY AUTOINCREMENT"
+
+
+def portable_ddl(sql: str, engine=None) -> str:
+    """Rewrite SQLite-flavoured CREATE TABLE text so Postgres accepts it (no-op on SQLite)."""
+    import re
+    if engine is None:
+        import models
+        engine = models.engine
+    if engine.dialect.name != "postgresql":
+        return sql
+    sql = re.sub(r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT", "SERIAL PRIMARY KEY", sql, flags=re.I)
+    sql = re.sub(r"\bDATETIME\b", "TIMESTAMP", sql, flags=re.I)
+    return sql

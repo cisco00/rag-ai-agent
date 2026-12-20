@@ -488,9 +488,10 @@ def create_connector(org_id: int, name: str, database_type: str,
     with _admin_engine.connect() as conn:
         with conn.begin():
             conn.execute(text("""
-                INSERT OR IGNORE INTO connector_data_policies
+                INSERT INTO connector_data_policies
                     (connector_id, created_at, updated_at)
                 VALUES (:cid, :now, :now)
+                ON CONFLICT DO NOTHING
             """), {"cid": connector_id, "now": now})
 
     return {

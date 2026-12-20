@@ -406,9 +406,10 @@ def _backfill_personal_workspaces(conn):
                     ), {"uid": u["id"]}).scalar()
                 if ws_id:
                     conn.execute(text("""
-                        INSERT OR IGNORE INTO workspace_memberships
+                        INSERT INTO workspace_memberships
                             (workspace_id, user_id, role, status, created_at, updated_at)
                         VALUES (:ws, :uid, 'owner', 'active', :now, :now)
+                ON CONFLICT DO NOTHING
                     """), {"ws": ws_id, "uid": u["id"], "now": now})
         except Exception:
             pass
@@ -526,9 +527,10 @@ def create_personal_workspace(user_id: int, display_name: str) -> int:
                     "SELECT id FROM workspaces WHERE owner_user_id=:uid AND type='personal'"
                 ), {"uid": user_id}).scalar()
             conn.execute(text("""
-                INSERT OR IGNORE INTO workspace_memberships
+                INSERT INTO workspace_memberships
                     (workspace_id, user_id, role, status, created_at, updated_at)
                 VALUES (:ws, :uid, 'owner', 'active', :now, :now)
+                ON CONFLICT DO NOTHING
             """), {"ws": ws_id, "uid": user_id, "now": now})
     return ws_id
 
@@ -744,9 +746,10 @@ def register_individual(email: str, password: str,
             )
             # Add owner membership
             conn.execute(text("""
-                INSERT OR IGNORE INTO org_memberships
+                INSERT INTO org_memberships
                     (org_id, user_id, role, status, created_at, updated_at)
                 VALUES (:oid, :uid, 'owner', 'active', :now, :now)
+                ON CONFLICT DO NOTHING
             """), {"oid": org_id, "uid": user_id, "now": now})
 
     # Create personal workspace
@@ -1250,9 +1253,10 @@ def login_user(email: str, password: str, org_id: Optional[int] = None) -> dict:
                         {"oid": effective_org_id, "uid": user["id"]},
                     )
                     conn.execute(text("""
-                        INSERT OR IGNORE INTO org_memberships
+                        INSERT INTO org_memberships
                             (org_id, user_id, role, status, created_at, updated_at)
                         VALUES (:oid, :uid, 'owner', 'active', :now, :now)
+                ON CONFLICT DO NOTHING
                     """), {"oid": effective_org_id, "uid": user["id"], "now": _now})
             logger.info(
                 f"Back-filled personal org for individual user",
