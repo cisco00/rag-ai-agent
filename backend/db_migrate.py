@@ -54,7 +54,8 @@ def upgrade(engine) -> Optional[str]:
     try:
         with engine.connect() as conn:
             if conn.dialect.name == "postgresql":
-                conn.execute(text("SELECT pg_advisory_lock(:k)"), {"k": _LOCK_ID})
+                # transaction-level lock: released on commit/rollback, and safe behind a pooler (Neon, pgbouncer)
+                conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK_ID})
             try:
                 cfg = alembic_config()
                 cfg.attributes["connection"] = conn
@@ -66,10 +67,8 @@ def upgrade(engine) -> Optional[str]:
                     logger.info("Database migrated: %s -> %s", before or "(new)", after)
                 return after
             finally:
-                if conn.dialect.name == "postgresql":
-                    conn.rollback()
-                    conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _LOCK_ID})
-                    conn.commit()
+                if conn.dialect.name == "postgresql" and conn.in_transaction():
+                    conn.rollback()      # no-op after a successful commit; releases the lock after a failure
     except Exception:
         logger.error("DATABASE MIGRATION FAILED", exc_info=True)
         if _strict():
