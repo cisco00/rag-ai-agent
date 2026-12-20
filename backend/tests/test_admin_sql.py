@@ -37,3 +37,11 @@ def test_try_ddl_failure_does_not_poison_the_transaction(tmp_path):
         conn.execute(text("INSERT INTO t (a, b) VALUES (1, 'ok')"))               # transaction still usable
     with eng.connect() as conn:
         assert conn.execute(text("SELECT b FROM t")).scalar() == "ok"
+
+
+def test_database_password_is_never_logged():
+    import models
+    out = models._safe_url("postgresql+psycopg://user:s3cr3t-pass@host.example/db?sslmode=require")
+    assert "s3cr3t-pass" not in out and "***" in out and "host.example" in out
+    assert models._safe_url("sqlite:///./admin.db") == "sqlite:///./admin.db"
+    assert "s3cr3t" not in models._safe_url("not a url s3cr3t")

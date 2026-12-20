@@ -385,7 +385,16 @@ class PipelineSchedule(Base):
 # Setup admin database
 ADMIN_DB_URL = os.getenv("ADMIN_DB_URL", "sqlite:///./admin.db")
 
-logger.info(f"Initializing admin database: {ADMIN_DB_URL}")
+def _safe_url(url: str) -> str:
+    """The database address with the password replaced by ***, safe to write to logs."""
+    try:
+        from sqlalchemy.engine import make_url
+        return make_url(url).render_as_string(hide_password=True)
+    except Exception:
+        return "<unparseable database url>"
+
+
+logger.info(f"Initializing admin database: {_safe_url(ADMIN_DB_URL)}")
 
 engine = create_engine(
     ADMIN_DB_URL,
