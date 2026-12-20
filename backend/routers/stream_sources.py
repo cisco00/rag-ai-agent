@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 _TABLE_DDL = """
 CREATE TABLE IF NOT EXISTS stream_sources (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    id          {serial},
     org_id      INTEGER NOT NULL,
     name        TEXT    NOT NULL,
     source_type TEXT    NOT NULL,
@@ -33,8 +33,9 @@ CREATE TABLE IF NOT EXISTS stream_sources (
 """
 
 def _ensure_table():
+    from admin_sql import serial_pk
     with admin_engine.connect() as conn:
-        conn.execute(text(_TABLE_DDL))
+        conn.execute(text(_TABLE_DDL.replace("{serial}", serial_pk(admin_engine))))
         conn.commit()
 
 def _get_source(org_id: int, source_id: int):

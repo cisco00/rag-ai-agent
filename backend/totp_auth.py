@@ -18,27 +18,18 @@ from models import admin_engine
 # ── Schema migration ───────────────────────────────────────────────────────────
 
 def ensure_totp_columns() -> None:
-    """Add totp_secret and totp_enabled columns to users if they don't exist."""
+    """Add the two-factor columns to users if they are missing (SQLite and PostgreSQL)."""
+    from admin_sql import try_ddl
+    wanted = [("totp_secret", "TEXT"), ("totp_enabled", "INTEGER DEFAULT 0"), ("totp_pending_secret", "TEXT")]
     with admin_engine.begin() as conn:
-        try:
-            cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()]
-            if "totp_secret" not in cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN totp_secret TEXT"))
-            if "totp_enabled" not in cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0"))
-            if "totp_pending_secret" not in cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN totp_pending_secret TEXT"))
-        except Exception:
-            # PostgreSQL — add columns if not exist
-            for col, type_ in [
-                ("totp_secret", "TEXT"),
-                ("totp_enabled", "INTEGER DEFAULT 0"),
-                ("totp_pending_secret", "TEXT"),
-            ]:
-                try:
-                    conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {type_}"))
-                except Exception:
-                    pass
+        if admin_engine.dialect.name == "sqlite":
+            have = {row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()}
+        else:
+            have = {row[0] for row in conn.execute(text(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'")).fetchall()}
+        for col, type_ in wanted:
+            if col not in have:
+                try_ddl(conn, f"ALTER TABLE users ADD COLUMN {col} {type_}")
 
 
 # ── TOTP helpers ───────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '../../lib/api';
+import { api, isDesktopMode } from '../../lib/api';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { ThemeMenu } from './ThemeSwitcher';
 import {
@@ -42,6 +42,7 @@ import {
   FlaskConical,
   Telescope,
   Building2,
+  DatabaseBackup,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -191,6 +192,7 @@ export function Sidebar({
         { id: 'sso', label: 'SSO / SAML', icon: KeyRound, hide: !isOrgAdmin },
         { id: 'audit', label: 'Audit Trail', icon: ClipboardList, hide: !isOrgAdmin },
         { id: 'billing', label: 'Usage & Billing', icon: Activity, hide: !isOrgAdmin },
+        { id: 'backup', label: 'Back up my data', icon: DatabaseBackup, hide: !isDesktopMode() },
         { id: 'cloud-storage', label: 'Cloud Storage', icon: CloudUpload, hide: !isOrgAdmin },
         { id: 'admin', label: 'Admin Console', icon: Shield, hide: !isOrgAdmin && !user?.is_superuser, badge: updateAvailable ? '!' : undefined },
       ],

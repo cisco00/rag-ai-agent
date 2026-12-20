@@ -25,6 +25,9 @@ logger = get_logger(__name__)
 
 # ─── Schema ──────────────────────────────────────────────────────────────────
 
+from admin_sql import try_ddl
+
+
 def ensure_dashboard_tables():
     """Create dashboards, dashboard_cards, and dashboard_snapshots tables."""
     dialect = admin_engine.dialect.name
@@ -77,23 +80,11 @@ def ensure_dashboard_tables():
                 conn.execute(text(stmt))
             
             # Simple migration for existing DBs
-            try:
-                conn.execute(text("ALTER TABLE dashboards ADD COLUMN role_id TEXT NOT NULL DEFAULT 'analyst'"))
-            except Exception:
-                pass
-            try:
-                conn.execute(text("ALTER TABLE dashboards ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0"))
-            except Exception:
-                pass
+            try_ddl(conn, "ALTER TABLE dashboards ADD COLUMN role_id TEXT NOT NULL DEFAULT 'analyst'")
+            try_ddl(conn, "ALTER TABLE dashboards ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0")
             # Feature #18: per-card embed tokens
-            try:
-                conn.execute(text("ALTER TABLE dashboard_cards ADD COLUMN embed_token TEXT"))
-            except Exception:
-                pass
-            try:
-                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_dashboard_cards_embed_token ON dashboard_cards (embed_token)"))
-            except Exception:
-                pass
+            try_ddl(conn, "ALTER TABLE dashboard_cards ADD COLUMN embed_token TEXT")
+            try_ddl(conn, "CREATE UNIQUE INDEX IF NOT EXISTS ix_dashboard_cards_embed_token ON dashboard_cards (embed_token)")
 
             # Version history snapshots table
             conn.execute(text(f"""

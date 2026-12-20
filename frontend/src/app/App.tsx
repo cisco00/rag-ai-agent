@@ -73,6 +73,7 @@ const KnowledgeHub        = lazy_(() => import('./components/KnowledgeHub'),    
 const InvestigationsCenter = lazy_(() => import('./components/InvestigationsCenter'), 'InvestigationsCenter');
 const RecommendationsCenter = lazy_(() => import('./components/RecommendationsCenter'), 'RecommendationsCenter');
 import { api, clearSession, getApiKey, getAccessToken, isDesktopMode } from '../lib/api';
+import { BackupPanel } from './components/BackupPanel';
 import { secureStorage } from '../lib/secureStorage';
 import { getLicenseManager, type LicenseManager } from '../lib/license';
 
@@ -130,7 +131,7 @@ type View = 'dashboard' | 'database' | 'management' | 'import' | 'query' | 'repo
   'scheduled' | 'transform' | 'analytics' | 'streaming' | 'settings' | 'branding' |
   'insights' | 'alerts' | 'boards' | 'profiler' | 'about' | 'admin' | 'integrations' | 'billing' |
   'history' | 'templates' | 'schema' | 'sheets' | 'security' | 'permissions' | 'audit' | 'sso' | 'cloud-storage' | 'catalog' | 'quality' | 'notebook' | 'data-access' | 'business-profile' | 'setup' | 'api-keys' |
-  'bi-overview' | 'investigations' | 'recommendations' | 'knowledge';
+  'bi-overview' | 'investigations' | 'recommendations' | 'knowledge' | 'backup';
 
 // What unauthenticated visitors see
 type PublicScreen = 'landing' | 'auth' | 'about';
@@ -644,6 +645,7 @@ export default function App() {
               ? (!desktop || !license || license.hasFeature('admin_panel') ? <AdminPanel /> : <FeatureLockedMessage feature="Admin Panel" />)
               : <AccessDenied view="Admin Console" onNavigate={(v) => setCurrentView(v as View)} />
           )}
+          {currentView === 'backup' && <BackupPanel />}
           {currentView === 'branding' && (
             isOrgAdmin
               ? <BrandingSettings onBrandingChange={(b) => setBranding(b)} />

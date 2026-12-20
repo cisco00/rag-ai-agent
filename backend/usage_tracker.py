@@ -7,7 +7,6 @@ Langfuse.  Langfuse remains an optional enhancement on top.
 """
 
 import logging
-import sqlite3
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 
@@ -48,21 +47,16 @@ DEFAULT_PROMPT_PRICE_PER_1K  = 0.002
 DEFAULT_COMPLETION_PRICE_PER_1K = 0.006
 
 
-def _get_admin_db_path() -> str:
-    """Return the path to the admin SQLite database."""
-    import os
-    db_path = os.getenv("ADMIN_DB_PATH", "admin.db")
-    return db_path
-
-
 def ensure_usage_tables() -> None:
     """Create usage_events table if it does not exist."""
-    db_path = _get_admin_db_path()
+    from admin_sql import admin_conn
+    import models
+    serial = "SERIAL PRIMARY KEY" if models.engine.dialect.name == "postgresql" else "INTEGER PRIMARY KEY AUTOINCREMENT"
     try:
-        with sqlite3.connect(db_path) as conn:
-            conn.execute("""
+        with admin_conn() as conn:
+            conn.execute(f"""
                 CREATE TABLE IF NOT EXISTS usage_events (
-                    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id               {serial},
                     org_id           INTEGER NOT NULL,
                     model            TEXT    NOT NULL,
                     provider         TEXT    NOT NULL DEFAULT 'unknown',
@@ -77,7 +71,6 @@ def ensure_usage_tables() -> None:
                 "CREATE INDEX IF NOT EXISTS idx_usage_org_date "
                 "ON usage_events(org_id, created_at)"
             )
-            conn.commit()
         logger.info("[UsageTracker] usage_events table ready.")
     except Exception as e:
         logger.error(f"[UsageTracker] Failed to create usage_events table: {e}", exc_info=True)
@@ -123,9 +116,9 @@ def record_usage(
     cost_usd = _estimate_cost(model, prompt_tokens, completion_tokens)
     created_at = datetime.utcnow().isoformat()
 
-    db_path = _get_admin_db_path()
+    from admin_sql import admin_conn
     try:
-        with sqlite3.connect(db_path) as conn:
+        with admin_conn() as conn:
             conn.execute(
                 """
                 INSERT INTO usage_events
@@ -136,7 +129,6 @@ def record_usage(
                 (org_id, model, provider, prompt_tokens, completion_tokens,
                  total_tokens, cost_usd, created_at),
             )
-            conn.commit()
     except Exception as e:
         logger.warning(f"[UsageTracker] Failed to record usage event: {e}")
 
@@ -167,13 +159,12 @@ def get_usage_summary(org_id: int, days: int = 30) -> Dict[str, Any]:
     total_queries          = 0
     total_cost             = 0.0
 
-    db_path = _get_admin_db_path()
+    from admin_sql import admin_conn
     try:
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with admin_conn() as conn:
             rows = conn.execute(
                 """
-                SELECT date(created_at) AS day,
+                SELECT substr(created_at, 1, 10) AS day,
                        COUNT(*)         AS queries,
                        SUM(prompt_tokens)     AS pt,
                        SUM(completion_tokens) AS ct,
@@ -181,7 +172,7 @@ def get_usage_summary(org_id: int, days: int = 30) -> Dict[str, Any]:
                 FROM usage_events
                 WHERE org_id = ?
                   AND created_at >= ?
-                GROUP BY date(created_at)
+                GROUP BY substr(created_at, 1, 10)
                 ORDER BY day
                 """,
                 (org_id, cutoff),
@@ -223,11 +214,10 @@ def get_usage_summary(org_id: int, days: int = 30) -> Dict[str, Any]:
 def get_top_models(org_id: int, days: int = 30, limit: int = 10) -> List[Dict[str, Any]]:
     """Return the most-used models for an org over the last `days` days."""
     cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
-    db_path = _get_admin_db_path()
+    from admin_sql import admin_conn
     results = []
     try:
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with admin_conn() as conn:
             rows = conn.execute(
                 """
                 SELECT model, provider,

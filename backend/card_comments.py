@@ -18,9 +18,10 @@ from models import admin_engine
 
 def ensure_comment_tables() -> None:
     with admin_engine.begin() as conn:
-        conn.execute(text("""
+        from admin_sql import serial_pk
+        conn.execute(text(f"""
             CREATE TABLE IF NOT EXISTS card_comments (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                id          {serial_pk(admin_engine)},
                 org_id      INTEGER NOT NULL,
                 dashboard_id INTEGER NOT NULL,
                 card_id     INTEGER NOT NULL,

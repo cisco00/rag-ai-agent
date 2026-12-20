@@ -96,6 +96,12 @@ _main_loop: Optional[asyncio.AbstractEventLoop] = None
 async def lifespan(app: FastAPI):
     global insight_scheduler, _main_loop
     init_admin_db()
+    if os.getenv("ENVIRONMENT", "").lower() == "desktop":
+        import backup as _backup
+        _backup.start_daily_backups()          # a copy of the user's data every day, last 7 kept
+    if os.getenv("DISABLE_RETENTION", "").lower() not in ("1", "true"):
+        import retention
+        retention.start_daily()
     ensure_insight_tables()
 
     start_scheduler()
@@ -359,7 +365,15 @@ async def log_requests(request: Request, call_next):
 @app.get("/health")
 async def health_check():
     """Health check endpoint for desktop app sidecar management."""
-    return {"status": "ok", "version": os.getenv("APP_VERSION", "2.7.0")}
+    schema = None
+    try:
+        from db_migrate import current_revision, head_revision
+        from models import engine as _eng
+        schema = {"revision": current_revision(_eng), "head": head_revision()}
+        schema["up_to_date"] = schema["revision"] == schema["head"]
+    except Exception:
+        pass
+    return {"status": "ok", "version": os.getenv("APP_VERSION", "2.7.0"), "schema": schema}
 
 
 @app.get("/api/setup/status")
@@ -476,6 +490,32 @@ if os.getenv("ENVIRONMENT", "development").lower() == "desktop":
         return await run_in_threadpool(
             discover_models, provider, body.get("api_key") or None,
             body.get("base_url") or None, body.get("azure_endpoint") or None)
+
+    @app.get("/api/desktop/backups")
+    async def desktop_backups():
+        import backup as _backup
+        return {"folder": _backup.backup_dir(), "keep": _backup.keep_count(), "backups": _backup.list_backups()}
+
+    @app.post("/api/desktop/backup")
+    async def desktop_backup_now():
+        import backup as _backup
+        try:
+            path = await run_in_threadpool(_backup.create)
+        except _backup.BackupError as exc:
+            raise HTTPException(status_code=500, detail=str(exc))
+        return {"name": os.path.basename(path), "bytes": os.path.getsize(path)}
+
+    @app.get("/api/desktop/backups/{name}")
+    async def desktop_backup_download(name: str):
+        import re as _re
+        import backup as _backup
+        from fastapi.responses import FileResponse
+        if not _re.fullmatch(r"vela-admin-\d{8}-\d{6}\.(sqlite|dump)", name):
+            raise HTTPException(status_code=404, detail="No such backup.")
+        path = os.path.join(_backup.backup_dir(), name)
+        if not os.path.isfile(path):
+            raise HTTPException(status_code=404, detail="No such backup.")
+        return FileResponse(path, filename=name, media_type="application/octet-stream")
 
     @app.get("/api/desktop/status")
     async def desktop_status():

@@ -17,7 +17,6 @@ import logging
 import uuid
 from datetime import datetime
 from typing import Optional
-import sqlite3
 import os
 
 logger = logging.getLogger(__name__)
@@ -25,33 +24,10 @@ logger = logging.getLogger(__name__)
 CONTEXT_TYPES = ["term", "rule", "preference", "dimension", "threshold"]
 
 
-def _get_admin_db_path() -> str:
-    # Check multiple env vars for consistency with other modules
-    db_url = os.getenv("ADMIN_DB_URL") or os.getenv("ADMIN_DB_PATH") or "./admin.db"
-    
-    # Strip sqlite prefix if present
-    if db_url.startswith("sqlite:///"):
-        path = db_url.replace("sqlite:///", "")
-    elif db_url.startswith("sqlite://"):
-        path = db_url.replace("sqlite://", "")
-    else:
-        path = db_url
-        
-    # Return absolute path to avoid CWD issues
-    return os.path.abspath(path)
-
-
 def _conn():
-    """Return a sqlite3 connection to admin.db with row_factory and WAL mode."""
-    # Use a longer timeout (30s) to avoid "database is locked" during heavy concurrent access
-    c = sqlite3.connect(_get_admin_db_path(), timeout=30.0)
-    c.row_factory = sqlite3.Row
-    try:
-        # Enable Write-Ahead Logging for better concurrency with SQLAlchemy
-        c.execute("PRAGMA journal_mode=WAL")
-    except Exception as e:
-        logger.warning(f"Failed to set WAL mode: {e}")
-    return c
+    """Connection to the admin database (SQLite or PostgreSQL, wherever ADMIN_DB_URL points)."""
+    from admin_sql import admin_conn
+    return admin_conn()
 
 
 def ensure_context_tables():

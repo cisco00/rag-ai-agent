@@ -46,6 +46,9 @@ DATE_KEYWORDS = [
 ]
 
 
+from admin_sql import try_ddl
+
+
 def ensure_insight_tables():
     """
     Create org_insights and org_insight_suppressions tables in the admin DB.
@@ -132,21 +135,11 @@ def ensure_insight_tables():
                 ("recommended_action", "TEXT"),
                 ("notification_sent", "INTEGER DEFAULT 0"),
             ]:
-                try:
-                    conn.execute(text(
-                        f"ALTER TABLE org_insights ADD COLUMN {col} {col_type}"
-                    ))
-                except Exception:
-                    pass  # Column already exists
+                try_ddl(conn, f"ALTER TABLE org_insights ADD COLUMN {col} {col_type}")
 
             # Add insight_threshold_pct to organizations (SQLite — try/except)
             if dialect != "postgresql":
-                try:
-                    conn.execute(text(
-                        "ALTER TABLE organizations ADD COLUMN insight_threshold_pct REAL DEFAULT 10.0"
-                    ))
-                except Exception:
-                    pass
+                try_ddl(conn, "ALTER TABLE organizations ADD COLUMN insight_threshold_pct REAL DEFAULT 10.0")
 
     # Create/update tables
     all_ddl = insights_ddl + suppressions_ddl

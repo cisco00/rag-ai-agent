@@ -152,6 +152,18 @@ check("fact check: SQL rule finds the missing date filter", s == 200 and any(f["
 s, b = call("POST", "/fact-check", {"question": "x", "response": ""})
 check("fact check: empty answer is rejected cleanly", s == 422, f"{s} {b[:120]!r}")
 
+# ── internal database: schema version and backups ──────────────────────────
+s, b = call("GET", "/health")
+sch = js(b).get("schema") or {}
+check("health reports an up-to-date database schema", s == 200 and sch.get("up_to_date") is True, f"{s} {b[:200]!r}")
+s, b = call("POST", "/api/desktop/backup", {})
+made = js(b).get("name", "")
+check("backup now creates a backup file", s == 200 and made.endswith(".sqlite") and js(b).get("bytes", 0) > 10000, f"{s} {b[:200]!r}")
+s, b = call("GET", "/api/desktop/backups")
+check("backup list includes the new backup", s == 200 and any(x.get("name") == made for x in js(b).get("backups", [])), f"{s} {b[:200]!r}")
+s, b = call("GET", f"/api/desktop/backups/{made}")
+check("backup file downloads as a real SQLite database", s == 200 and b[:15] == b"SQLite format 3", f"{s} {b[:40]!r}")
+
 # ── AI query without a key must fail politely, not crash ────────────────────
 s, b = call("POST", "/query", {"query": "How many orders are there?"}, timeout=120)
 check("AI query without a key gives a clear error (no crash)", s in (200, 400, 401, 402, 422, 429, 503), f"{s} {b[:200]!r}")
