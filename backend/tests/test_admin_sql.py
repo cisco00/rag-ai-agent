@@ -40,8 +40,14 @@ def test_try_ddl_failure_does_not_poison_the_transaction(tmp_path):
 
 
 def test_database_password_is_never_logged():
-    import models
-    out = models._safe_url("postgresql+psycopg://user:s3cr3t-pass@host.example/db?sslmode=require")
-    assert "s3cr3t-pass" not in out and "***" in out and "host.example" in out
-    assert models._safe_url("sqlite:///./admin.db") == "sqlite:///./admin.db"
-    assert "s3cr3t" not in models._safe_url("not a url s3cr3t")
+    import subprocess, sys, os
+    code = (
+        "import models\n"
+        "o = models._safe_url('postgresql+psycopg://user:s3cr3t-pass@host.example/db?sslmode=require')\n"
+        "assert 's3cr3t-pass' not in o and '***' in o and 'host.example' in o, o\n"
+        "assert models._safe_url('sqlite:///./admin.db') == 'sqlite:///./admin.db'\n"
+        "assert 's3cr3t' not in models._safe_url('not a url s3cr3t')\n"
+    )
+    env = dict(os.environ, PYTHONPATH=".", ADMIN_DB_URL="sqlite:///:memory:")
+    p = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0, p.stderr[-800:]
