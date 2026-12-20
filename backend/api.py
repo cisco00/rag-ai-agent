@@ -614,6 +614,20 @@ _PERMISSIVE_ORIGINS = [
     "http://localhost",      "http://127.0.0.1",
 ]
 
+class _CollapseSlashes:
+    """Treat '//auth/login' like '/auth/login' (a trailing slash in the frontend's API address causes this)."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            path = scope.get("path", "")
+            if path.startswith("//"):
+                fixed = "/" + path.lstrip("/")
+                scope = dict(scope, path=fixed, raw_path=fixed.encode())
+        await self.app(scope, receive, send)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins + (_PERMISSIVE_ORIGINS if _ENVIRONMENT != "production" else []),
@@ -622,6 +636,7 @@ app.add_middleware(
     allow_headers=_CORS_ALLOW_HEADERS,
     expose_headers=_CORS_EXPOSE_HEADERS,
 )
+app.add_middleware(_CollapseSlashes)
 
 # SPA Fallback Path Logic
 def get_static_dir():

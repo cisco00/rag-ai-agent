@@ -38,7 +38,12 @@ buildSync({
   logLevel: 'warning',
 })
 
+// A trailing slash in VITE_API_URL ("https://api.example.com/") used to produce requests to
+// "//path" which the server rejected (405). Strip it once here so every screen is safe.
+const apiUrlFromEnv = (process.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+
 export default defineConfig({
+  define: apiUrlFromEnv ? { 'import.meta.env.VITE_API_URL': JSON.stringify(apiUrlFromEnv) } : {},
   plugins: [
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them

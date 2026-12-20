@@ -16,7 +16,8 @@ export const isDesktopMode = (): boolean =>
 
 /** Always read the latest backend URL (may be injected after initial load) */
 const getBaseUrl = (): string =>
-  (window as any).__VELA_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+  String((window as any).__VELA_API_URL__ || (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000')
+    .trim().replace(/\/+$/, '');
 
 export const getApiKey = () => secureStorage.getItem('vela_api_key');
 export const getAccessToken = () => secureStorage.getItem('vela_access_token');
