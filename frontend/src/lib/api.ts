@@ -176,7 +176,9 @@ async function request<T>(path: string, options: RequestInit = {}, as?: 'blob'):
         lastError = new Error(
           typeof navigator !== 'undefined' && navigator.onLine === false
             ? "You're offline. Check your internet connection and try again."
-            : "Can't reach the server right now. Check your connection and try again.");
+            : `Can't reach the server right now. Check your connection and try again.${
+                desktopMode ? '' : ` (Tried: ${getBaseUrl().replace(/^https?:\/\//, '')} - if this is not your backend address, set VITE_API_URL and redeploy the frontend.)`
+              }`);
         (lastError as any).isNetworkError = true;
       }
 
