@@ -1,3 +1,4 @@
+import { FriendlyError } from './FriendlyError';
 import { useState, useEffect } from 'react';
 import { Database, AlertCircle, Loader2, Table, Plus, Eye, Server } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -396,15 +397,7 @@ export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps
           )}
 
           {/* Status Message */}
-          {status === 'error' && (
-            <div className="flex items-start gap-2 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-              <AlertCircle className="size-5 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-medium">Connection Failed</p>
-                <p className="text-sm mt-1">{errorMessage}</p>
-              </div>
-            </div>
-          )}
+          {status === 'error' && <FriendlyError message={errorMessage} />}
 
           {/* Action Buttons */}
           <div className="flex gap-3">
@@ -596,15 +589,7 @@ export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps
             </div>
           </div>
 
-          {status === 'error' && (
-            <div className="flex items-start gap-2 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-              <AlertCircle className="size-5 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-medium">Creation Failed</p>
-                <p className="text-sm mt-1">{errorMessage}</p>
-              </div>
-            </div>
-          )}
+          {status === 'error' && <FriendlyError message={errorMessage} heading="Creation failed" />}
 
           <button
             onClick={handleCreateDatabase}

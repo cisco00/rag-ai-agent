@@ -201,7 +201,8 @@ async def configure_db(request: ConfigRequest, org=Depends(get_current_org),
         return {"status": "success", "message": "Database connection string updated."}
     except Exception as e:
         logger.error(f"DB CONFIG ERROR: {e}")
-        raise HTTPException(status_code=400, detail=f"Failed to connect: {str(e)}")
+        from db_errors import as_detail
+        raise HTTPException(status_code=400, detail=as_detail(e, getattr(request, "db_type", None), getattr(request, "host", None)))
 
 @router.get("/organization/context", response_model=List[ContextEntryResponse])
 async def get_org_context(org=Depends(get_current_org)):
