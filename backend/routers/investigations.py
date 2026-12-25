@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from auth import get_current_user
 from dependencies import get_current_org, get_org_connection_string, get_cached_schema_summary
+from friendly_errors import humanize  # plain-language errors
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -274,7 +275,7 @@ async def stream_investigation(
                             {"id": investigation_id, "last": last_step_sent},
                         ).fetchall()
                 except Exception as exc:
-                    yield _sse({"type": "error", "message": str(exc)})
+                    yield _sse({"type": "error", "message": humanize(exc)})
                     break
 
                 if not inv_row:

@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from models import engine as admin_engine
 from logging_config import get_logger
+from friendly_errors import humanize  # plain-language errors
 
 logger = get_logger(__name__)
 
@@ -309,4 +310,4 @@ def test_connection(org_id: int, cfg_override: Optional[dict] = None) -> dict:
         client.delete_object(Bucket=cfg["bucket"], Key=test_key)
         return {"ok": True, "message": f"Connected to bucket '{cfg['bucket']}' successfully."}
     except Exception as exc:
-        return {"ok": False, "message": str(exc)}
+        return {"ok": False, "message": humanize(exc)}

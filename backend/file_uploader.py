@@ -21,6 +21,7 @@ from exceptions import (
 from logging_config import get_logger
 from config import get_file_upload_config
 from validators import FileValidator, DataFrameValidator, TableNameValidator
+from friendly_errors import humanize  # plain-language errors
 
 # Initialize logger
 logger = get_logger(__name__)
@@ -162,7 +163,7 @@ class FileUploader:
             logger.warning(f"File validation failed: {e}")
             return {
                 "success": False,
-                "error": str(e)
+                "error": humanize(e)
             }
         
         except Exception as e:

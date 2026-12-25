@@ -80,7 +80,7 @@ export function BrandingSettings({ onBrandingChange }: BrandingSettingsProps) {
         } catch (err: any) {
             const msg: string = err?.message || String(err);
             // If it's a real error (not a missing endpoint), show it
-            const isEndpointMissing = msg.includes('404') || msg.includes('405') ||
+            const isEndpointMissing = err?.status === 404 || err?.status === 405 || msg.includes('404') || msg.includes('405') ||
                 msg.toLowerCase().includes('not found') || msg.toLowerCase().includes('method not allowed');
             if (!isEndpointMissing) {
                 alert(`Failed to save branding: ${msg}`);

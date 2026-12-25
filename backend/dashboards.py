@@ -26,6 +26,7 @@ logger = get_logger(__name__)
 # ─── Schema ──────────────────────────────────────────────────────────────────
 
 from admin_sql import try_ddl
+from friendly_errors import humanize  # plain-language errors
 
 
 def ensure_dashboard_tables():
@@ -466,7 +467,7 @@ async def refresh_card(card_id: int, org_id: int, org_conn_str: str, agent) -> d
         return {"status": "success", "card_id": card_id, "refreshed_at": now}
     except Exception as exc:
         logger.error(f"[Dashboards] Card refresh failed: {exc}")
-        return {"status": "error", "message": str(exc)}
+        return {"status": "error", "message": humanize(exc)}
 
 
 # ─── Embed token helpers (Feature #18) ───────────────────────────────────────

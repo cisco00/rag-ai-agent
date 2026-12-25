@@ -9,6 +9,7 @@
  * Respects ?theme=dark query param.
  */
 
+import { friendlyMessage } from '../../lib/friendlyError';
 import { useEffect, useState } from 'react';
 import { AlertCircle, Loader2, RefreshCw, TrendingUp, FileText } from 'lucide-react';
 import { ChartDisplay } from './ChartDisplay';
@@ -161,7 +162,7 @@ export function EmbedView({ mode, token }: EmbedViewProps) {
       .then(async (res) => {
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body.detail || `Error ${res.status}`);
+          throw new Error(friendlyMessage(body.detail, res.status));
         }
         return res.json();
       })
@@ -173,7 +174,7 @@ export function EmbedView({ mode, token }: EmbedViewProps) {
           setCards(data.cards || []);
         }
       })
-      .catch((err) => setError(err.message || 'Failed to load'))
+      .catch((err) => setError(friendlyMessage(err) || 'Failed to load'))
       .finally(() => setLoading(false));
   }, [mode, token]);
 

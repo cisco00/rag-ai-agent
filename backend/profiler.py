@@ -28,6 +28,7 @@ from sqlalchemy import text, inspect
 
 from database import DatabaseManager
 from logging_config import get_logger
+from friendly_errors import humanize  # plain-language errors
 
 logger = get_logger(__name__)
 
@@ -355,7 +356,7 @@ def profile_table(conn_str: str, table_name: str, force: bool = False) -> dict:
                     col_profiles[col_name] = {
                         "data_type": col_type,
                         "kind":      kind,
-                        "error":     str(exc),
+                        "error":     humanize(exc),
                     }
 
         result = {

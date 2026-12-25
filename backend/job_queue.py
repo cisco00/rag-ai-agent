@@ -37,6 +37,7 @@ from enum import Enum
 from typing import Any, Callable, Dict, Optional
 
 from logging_config import get_logger
+from friendly_errors import humanize  # plain-language errors
 
 logger = get_logger(__name__)
 
@@ -205,7 +206,7 @@ async def _worker(worker_id: int) -> None:
 
             except Exception as exc:
                 job.status      = JobStatus.FAILED
-                job.error       = str(exc)
+                job.error       = humanize(exc)
                 job.progress    = "Failed"
                 job.finished_at = time.time()
                 logger.error(f"Job {job_id} failed: {exc}\n{traceback.format_exc()}")

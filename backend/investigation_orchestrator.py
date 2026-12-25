@@ -37,6 +37,7 @@ from typing import Any, Callable, Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 from data_masking import mask_text as _mask_text
+from friendly_errors import humanize  # plain-language errors
 
 # ---------------------------------------------------------------------------
 # Cost / safety constants
@@ -340,10 +341,10 @@ class InvestigationOrchestrator:
                 _update_investigation(
                     db, inv_id,
                     status="failed",
-                    error_message=str(exc)[:1000],
+                    error_message=humanize(exc),
                     completed_at=_now(),
                 )
-            self._emit({"type": "failed", "investigation_id": inv_id, "error": str(exc)})
+            self._emit({"type": "failed", "investigation_id": inv_id, "error": humanize(exc)})
             raise
 
         return result

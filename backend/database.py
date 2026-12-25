@@ -24,6 +24,7 @@ from exceptions import (
 from logging_config import get_logger
 from config import get_db_config
 from validators import ConnectionStringValidator, SQLQueryValidator
+from friendly_errors import humanize  # plain-language errors
 
 # Initialize logger
 logger = get_logger(__name__)
@@ -749,7 +750,7 @@ class DatabaseManager:
             logger.error(f"Health check failed: {e}", exc_info=True)
             return {
                 "status": "unhealthy",
-                "error": str(e)
+                "error": humanize(e)
             }
     
     def close(self):

@@ -32,6 +32,7 @@ from collections import defaultdict, deque
 from typing import Any
 
 import pandas as pd
+from friendly_errors import humanize  # plain-language errors
 
 logger = logging.getLogger(__name__)
 
@@ -328,7 +329,7 @@ class PipelineExecutor:
                 executed += 1
             except Exception as e:
                 logger.error(f"Node '{node_id}' ({node_type}) failed: {e}", exc_info=True)
-                self._stats[node_id] = {"error": str(e)}
+                self._stats[node_id] = {"error": humanize(e)}
 
         output_tables = [r["table"] for r in self._results if r["node_type"] == "output"]
         error_tables  = [r["table"] for r in self._results if r["node_type"] == "error_sink"]

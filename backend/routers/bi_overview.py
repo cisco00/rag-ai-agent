@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from auth import get_current_user
 from dependencies import get_current_org, get_org_connection_string
+from friendly_errors import humanize  # plain-language errors
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -46,7 +47,7 @@ def _db_health(org) -> Dict[str, Any]:
         latency = round((time.monotonic() - t0) * 1000, 1)
         return {"connected": True, "latency_ms": latency, "table_count": len(tables)}
     except Exception as exc:
-        return {"connected": False, "latency_ms": None, "error": str(exc)}
+        return {"connected": False, "latency_ms": None, "error": humanize(exc)}
 
 
 def _org_id(org) -> int:

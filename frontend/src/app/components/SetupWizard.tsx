@@ -1,3 +1,4 @@
+import { friendlyMessage } from '../../lib/friendlyError';
 import { useState } from 'react';
 import { Sparkles, ChevronRight, Eye, EyeOff, CheckCircle2, AlertTriangle, Loader2, ExternalLink } from 'lucide-react';
 
@@ -266,7 +267,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
       const data = await res.json();
       if (data.error) {
         setFetchedModels([]);
-        setFetchNote(data.error);
+        setFetchNote(friendlyMessage(data.error));
       } else if (!data.models?.length) {
         setFetchNote('This provider does not list models — type the model name instead.');
       } else {
@@ -297,11 +298,11 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || 'Failed to save configuration');
+        throw new Error(friendlyMessage(data.detail, res.status) || 'We could not save your settings. Please try again.');
       }
       setStep(3);
     } catch (e: any) {
-      setError(e.message || 'Connection failed. Is the backend running?');
+      setError(friendlyMessage(e) || 'We could not reach the app. Make sure Vela is running and try again.');
     } finally {
       setSaving(false);
     }

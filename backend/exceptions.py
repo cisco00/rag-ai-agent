@@ -170,9 +170,10 @@ class ModelAPIError(AgentError):
                 "Please try again in a minute."
             )
         else:
+            from friendly_errors import humanize
             user_msg = (
-                f"The AI service returned an error: {str(message)[:200]}. "
-                "Please try again or check your API key."
+                f"The AI service couldn't complete that request. {humanize(str(message)[:300], 502)} "
+                "If it keeps happening, check your AI key in Settings."
             )
         super().__init__(message, user_message=user_msg)
 

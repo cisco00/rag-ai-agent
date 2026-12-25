@@ -26,6 +26,7 @@ from dependencies import (
 from auth import get_current_user
 from utils import clean_llm_json_content
 from schemas import TransformRequest, TransformSuggestRequest
+from friendly_errors import humanize  # plain-language errors
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -861,7 +862,7 @@ async def batch_transform(
                 results.append({"table": table_name, "status": "error", "message": "Failed to write output"})
         except Exception as e:
             logger.error(f"Batch transform error on table '{table_name}': {e}", exc_info=True)
-            results.append({"table": table_name, "status": "error", "message": str(e)})
+            results.append({"table": table_name, "status": "error", "message": humanize(e)})
         finally:
             if db_manager:
                 db_manager.close()

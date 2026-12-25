@@ -44,12 +44,12 @@ export function UsageAnalytics() {
       setData(response);
     } catch (err: any) {
       console.error('Failed to fetch usage analytics', err);
-      if (err.message?.includes('403')) {
+      if (err.status === 403 || err.message?.includes('403')) {
         setError('Permission Denied: You do not have the required administrative role to view billing data.');
-      } else if (err.message?.includes('401')) {
+      } else if (err.status === 401 || err.message?.includes('401')) {
         setError('Authentication required: Please log in again.');
       } else {
-        setError(err.message || 'The billing service is not responding. Please check backend logs for details.');
+        setError(err.message || 'The usage report is not available right now. Please try again in a moment.');
       }
     } finally {
       setIsLoading(false);

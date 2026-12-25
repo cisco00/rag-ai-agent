@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import logging
 from typing import List, Dict, Any, Optional
+from friendly_errors import humanize  # plain-language errors
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ def perform_forecast(
         df[value_col] = pd.to_numeric(df[value_col], errors='coerce')
         df = df.dropna(subset=[value_col])
     except Exception as e:
-        return {"error": f"Data preparation failed: {e}"}
+        return {"error": f"Data preparation failed: {humanize(e)}"}
 
     df = df.sort_values(date_col)
 
@@ -253,7 +254,7 @@ def detect_anomalies(
             data[col] = pd.to_numeric(data[col], errors='coerce')
         data = data.dropna()
     except Exception as e:
-        return {"error": f"Data preparation failed: {e}"}
+        return {"error": f"Data preparation failed: {humanize(e)}"}
 
     total_len = len(data)
     if total_len < 10:
@@ -278,7 +279,7 @@ def detect_anomalies(
 
     except Exception as e:
         logger.error(f"IsolationForest failed: {e}", exc_info=True)
-        return {"error": str(e)}
+        return {"error": humanize(e)}
 
     # ── 4. Downsample for browser ────────────────────────────────────────────
     max_points = 2000
@@ -405,7 +406,7 @@ def calculate_correlation(
         
     except Exception as e:
         logger.error(f"Correlation failed: {e}", exc_info=True)
-        return {"error": str(e)}
+        return {"error": humanize(e)}
 
 
 def perform_cluster(
@@ -490,7 +491,7 @@ def perform_cluster(
 
     except Exception as e:
         logger.error(f"Clustering failed: {e}", exc_info=True)
-        return {"error": str(e)}
+        return {"error": humanize(e)}
 
 # ── Regression Analysis ───────────────────────────────────────────────────────
 
@@ -579,7 +580,7 @@ def perform_regression(
         return {"error": "scikit-learn is required for regression. Install with: pip install scikit-learn"}
     except Exception as e:
         logger.error(f"Regression failed: {e}", exc_info=True)
-        return {"error": str(e)}
+        return {"error": humanize(e)}
 
 
 # ── Classification Analysis ───────────────────────────────────────────────────
@@ -681,7 +682,7 @@ def perform_classification(
         return {"error": "scikit-learn is required. Install with: pip install scikit-learn"}
     except Exception as e:
         logger.error(f"Classification failed: {e}", exc_info=True)
-        return {"error": str(e)}
+        return {"error": humanize(e)}
 
 
 # ── Principal Component Analysis ──────────────────────────────────────────────
@@ -764,7 +765,7 @@ def perform_pca(
         return {"error": "scikit-learn is required. Install with: pip install scikit-learn"}
     except Exception as e:
         logger.error(f"PCA failed: {e}", exc_info=True)
-        return {"error": str(e)}
+        return {"error": humanize(e)}
 
 
 # ── Hypothesis Testing ────────────────────────────────────────────────────────
@@ -858,7 +859,7 @@ def perform_hypothesis_test(
         return {"error": "scipy is required. Install with: pip install scipy"}
     except Exception as e:
         logger.error(f"Hypothesis test failed: {e}", exc_info=True)
-        return {"error": str(e)}
+        return {"error": humanize(e)}
 
 
 def _hypothesis_response(

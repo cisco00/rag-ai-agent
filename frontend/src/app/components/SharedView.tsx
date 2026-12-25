@@ -5,6 +5,7 @@
  * Fetches GET /shared/<id> (no auth required) and displays the
  * query, AI response text and optional visualization.
  */
+import { friendlyMessage } from '../../lib/friendlyError';
 import { useEffect, useState } from 'react';
 import { BarChart2, AlertCircle, Loader2, Share2, Calendar } from 'lucide-react';
 import { ChartDisplay } from './ChartDisplay';
@@ -35,12 +36,12 @@ export function SharedView({ reportId }: SharedViewProps) {
       .then(async (res) => {
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body.detail || `Error ${res.status}`);
+          throw new Error(friendlyMessage(body.detail, res.status));
         }
         return res.json();
       })
       .then((data) => setReport(data))
-      .catch((err) => setError(err.message || 'Failed to load report'))
+      .catch((err) => setError(friendlyMessage(err) || 'Failed to load report'))
       .finally(() => setLoading(false));
   }, [reportId]);
 

@@ -270,11 +270,39 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
+from starlette.exceptions import HTTPException as _StarletteHTTPException
+from fastapi.exceptions import RequestValidationError as _RequestValidationError
+import friendly_errors as _fe
+
+
+@app.exception_handler(_StarletteHTTPException)
+async def friendly_http_exception_handler(request: Request, exc: _StarletteHTTPException):
+    """Technical details never reach the screen: raw driver/Python text is replaced with plain language.
+    The original is logged with a reference id so support can find it."""
+    detail = exc.detail
+    if isinstance(detail, str):
+        detail = _fe.strip_status_prefix(detail)      # "400: Invite token is invalid" -> "Invite token is invalid"
+    if isinstance(detail, str) and _fe.looks_raw(detail):
+        ref = _fe.new_ref()
+        logger.error(f"[{ref}] {request.method} {request.url.path} -> {exc.status_code}: {_fe.mask_secrets(detail)[:2000]}")
+        detail = _fe.humanize(detail, exc.status_code, ref)
+    return JSONResponse(status_code=exc.status_code, content={"detail": detail},
+                        headers=getattr(exc, "headers", None))
+
+
+@app.exception_handler(_RequestValidationError)
+async def friendly_validation_handler(request: Request, exc: _RequestValidationError):
+    errors = exc.errors()
+    safe = [{"loc": list(e.get("loc", [])), "msg": str(e.get("msg", "")), "type": str(e.get("type", ""))} for e in errors]
+    return JSONResponse(status_code=422, content={"detail": _fe.validation_message(safe), "errors": safe})
+
+
 @app.exception_handler(RAGAgentError)
 async def rag_agent_exception_handler(request: Request, exc: RAGAgentError):
     """Global handler for custom application errors."""
-    logger.error(f"RAG Agent Error: {exc.message}", exc_info=True)
-    
+    ref = _fe.new_ref()
+    logger.error(f"[{ref}] RAG Agent Error: {exc.message}", exc_info=True)
+
     status_code = 400
     if "Authentication" in exc.__class__.__name__:
         status_code = 401
@@ -284,12 +312,13 @@ async def rag_agent_exception_handler(request: Request, exc: RAGAgentError):
         status_code = 404
     elif "Connection" in exc.__class__.__name__:
         status_code = 503
-        
+
     return JSONResponse(
         status_code=status_code,
         content={
-            "detail": exc.user_message,
-            "error_type": exc.__class__.__name__
+            "detail": _fe.humanize(exc.user_message, status_code, ref),
+            "error_type": exc.__class__.__name__,
+            "ref": ref,
         },
     )
 
@@ -297,12 +326,14 @@ async def rag_agent_exception_handler(request: Request, exc: RAGAgentError):
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
     """Fail-safe handler for any unhandled exceptions."""
-    logger.error(f"Unhandled Exception: {exc}", exc_info=True)
+    ref = _fe.new_ref()
+    logger.error(f"[{ref}] Unhandled Exception on {request.method} {request.url.path}: {exc}", exc_info=True)
     return JSONResponse(
         status_code=500,
         content={
-            "detail": "An unexpected system error occurred. Our team has been notified.",
-            "error_type": "InternalServerError"
+            "detail": _fe.humanize(exc, 500, ref),
+            "error_type": "InternalServerError",
+            "ref": ref,
         },
     )
 

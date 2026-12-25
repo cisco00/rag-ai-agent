@@ -36,6 +36,7 @@ from schemas import (
     ContextEntryRequest, ContextEntryResponse, QueryRequest,
     QueryResponse, ScheduledReportRequest, ConfigRequest
 )
+from friendly_errors import humanize  # plain-language errors
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -679,7 +680,7 @@ async def stream_query(request: QueryRequest, org=Depends(get_current_org), user
         except Exception as exc:
             logger.error(f"Streaming agent error: {exc}", exc_info=True)
             asyncio.run_coroutine_threadsafe(
-                queue.put({"type": "error", "message": str(exc)}), loop
+                queue.put({"type": "error", "message": humanize(exc)}), loop
             )
         finally:
             agent.close()

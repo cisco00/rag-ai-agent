@@ -7,6 +7,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Depends, Query as QueryParam
 from fastapi.concurrency import run_in_threadpool
 import re
+from friendly_errors import humanize  # plain-language errors
 
 # Accepts letters, digits, underscores, hyphens, spaces, and dots —
 # all characters commonly found in CSV-imported table/column names.
@@ -756,7 +757,7 @@ async def semantic_search_queries(
         }
     except Exception as exc:
         logger.warning(f"[semantic-search] failed: {exc}")
-        return {"results": [], "method": "error", "error": str(exc)}
+        return {"results": [], "method": "error", "error": humanize(exc)}
 
 
 # ── AI Chart Builder ──────────────────────────────────────────────────────────

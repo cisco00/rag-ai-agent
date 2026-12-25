@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import Column, DateTime, Float, Integer, String, Text
 
 from models import Base, SessionLocal, admin_engine
+from friendly_errors import humanize  # plain-language errors
 
 logger = logging.getLogger(__name__)
 
@@ -443,7 +444,7 @@ def check_goal(org, goal: Goal) -> Dict[str, Any]:
         goal.last_error = None
     except Exception as exc:
         goal.last_status = "error"
-        goal.last_error = str(exc)[:500]
+        goal.last_error = humanize(exc)
     goal.last_checked = _now()
     return {"previous": previous, "status": goal.last_status}
 

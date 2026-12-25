@@ -5,6 +5,7 @@
  * Backend: GET /dashboards/shared/{token} → { dashboard, cards }
  */
 
+import { friendlyMessage } from '../../lib/friendlyError';
 import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, AlertCircle, Loader2, Globe, Calendar,
@@ -144,7 +145,7 @@ export function SharedDashboard({ token }: SharedDashboardProps) {
       .then(async res => {
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body.detail || `Error ${res.status}`);
+          throw new Error(friendlyMessage(body.detail, res.status));
         }
         return res.json();
       })
@@ -155,7 +156,7 @@ export function SharedDashboard({ token }: SharedDashboardProps) {
         );
         setCards(sorted);
       })
-      .catch(err => setError(err.message || 'Failed to load dashboard'))
+      .catch(err => setError(friendlyMessage(err) || 'We could not load this dashboard. Please try again.'))
       .finally(() => setLoading(false));
   }, [token]);
 

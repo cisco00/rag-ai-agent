@@ -8,6 +8,7 @@ declare global {
   }
 }
 
+import { friendlyMessage, validationText } from './friendlyError';
 import { secureStorage } from './secureStorage';
 
 /** Check if running inside Tauri desktop wrapper */
@@ -148,18 +149,27 @@ async function request<T>(path: string, options: RequestInit = {}, as?: 'blob'):
       }
 
       if (!response.ok) {
-        let errorDetail = `Request failed (${response.status})`;
+        let full = '';
+        let ref: string | undefined;
         try {
           const data = await response.json();
           if (Array.isArray(data.detail)) {
-            errorDetail = data.detail.map((e: any) => e.msg || JSON.stringify(e)).join('; ');
+            full = validationText(data.detail);
           } else {
-            errorDetail = data.detail || data.message || errorDetail;
+            full = (typeof data.detail === 'string' ? data.detail : '') || data.message || '';
           }
+          ref = data.ref;
         } catch {
-          errorDetail = response.statusText || errorDetail;
+          // Not JSON (for example an HTML gateway page): fall back to the status, never show the raw page
+          full = '';
         }
-        throw new Error(errorDetail);
+        const friendly = friendlyMessage(full, response.status);
+        const error: any = new Error(friendly);
+        error.status = response.status;
+        error.detail = friendly;     // short, safe to show anywhere
+        error.fullDetail = full;     // the server's full message, including "what to try" and technical details
+        error.ref = ref;
+        throw error;
       }
 
       if (as === 'blob') return (await response.blob()) as unknown as T;
@@ -177,10 +187,11 @@ async function request<T>(path: string, options: RequestInit = {}, as?: 'blob'):
         lastError = new Error(
           typeof navigator !== 'undefined' && navigator.onLine === false
             ? "You're offline. Check your internet connection and try again."
-            : `Can't reach the server right now. Check your connection and try again.${
-                desktopMode ? '' : ` (Tried: ${getBaseUrl().replace(/^https?:\/\//, '')} - if this is not your backend address, set VITE_API_URL and redeploy the frontend.)`
-              }`);
+            : "Can't reach the server right now. Check your internet connection and try again.");
+        console.warn(`[api] Could not reach ${getBaseUrl()} (if this is not your backend address, set VITE_API_URL and redeploy the frontend).`);
         (lastError as any).isNetworkError = true;
+      } else if (!(lastError as any).status) {
+        lastError.message = friendlyMessage(lastError.message);
       }
 
       if (attempt < maxRetries && desktopMode) {

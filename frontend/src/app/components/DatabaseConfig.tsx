@@ -103,7 +103,7 @@ export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps
       onConfigured();
     } catch (error: any) {
       console.error(error);
-      setErrorMessage(error.message || 'Connection failed.');
+      setErrorMessage(error.fullDetail || error.message || 'Connection failed.');
       setStatus('error');
     } finally {
       setIsLoading(false);
@@ -144,7 +144,7 @@ export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps
       onConfigured();
     } catch (error: any) {
       console.error(error);
-      setErrorMessage(error.message || 'Creation failed.');
+      setErrorMessage(error.fullDetail || error.message || 'Creation failed.');
       setStatus('error');
     } finally {
       setIsLoading(false);
@@ -181,7 +181,7 @@ export function DatabaseConfig({ onConfigured, onNavigate }: DatabaseConfigProps
       setErrorMessage('');
     } catch (error: any) {
       console.error(error);
-      setErrorMessage(error.message || 'Test failed.');
+      setErrorMessage(error.fullDetail || error.message || 'Test failed.');
       setStatus('error');
     } finally {
       setIsLoading(false);

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 import knowledge as kb
 from auth import get_current_user
 from dependencies import get_current_org, require_permission
+from friendly_errors import humanize  # plain-language errors
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -242,7 +243,7 @@ async def data_health_overview(org=Depends(get_current_org), user=Depends(get_cu
                     out.append(data_health.assess_cached(db, conn, t))
                 except Exception as exc:
                     out.append({"table": t, "rows": None, "score": None, "issues": [],
-                                "error": str(exc)[:200]})
+                                "error": humanize(exc)})
             return out
         finally:
             db.close()
@@ -410,7 +411,7 @@ async def create_decision(body: DecisionIn, org=Depends(get_current_org), user=D
         try:
             baseline = await run_in_threadpool(kb.run_scalar, org, sql, True)   # snapshot "before"
         except Exception as exc:
-            raise _bad(ValueError(f"The metric query could not run: {exc}"))
+            raise _bad(ValueError(f"The metric query could not run: {humanize(exc)}"))
     with kb.session() as db:
         d = kb.Decision(org_id=kb.org_id_of(org), title=body.title.strip(), rationale=body.rationale,
                         source=body.source, metric_name=body.metric_name, metric_sql=sql,
@@ -434,7 +435,7 @@ async def review_decision(decision_id: int, org=Depends(get_current_org), user=D
         try:
             value = await run_in_threadpool(kb.run_scalar, org, d.metric_sql, True)
         except Exception as exc:
-            raise _bad(ValueError(f"The metric query could not run: {exc}"))
+            raise _bad(ValueError(f"The metric query could not run: {humanize(exc)}"))
         d.outcome_value, d.outcome_at = value, kb._now()
         d.outcome_verdict = kb.decision_verdict(d.baseline_value, value, d.expected_direction)
         d.status = "reviewed"
@@ -480,7 +481,7 @@ async def whatif_scenario(body: WhatIfIn, org=Depends(get_current_org), user=Dep
         if body.variable_cost_sql:
             vc = await run_in_threadpool(kb.run_scalar, org, body.variable_cost_sql.strip().rstrip(";"), True)
     except Exception as exc:
-        raise _bad(ValueError(f"A base figure could not be read from your data: {exc}"))
+        raise _bad(ValueError(f"A base figure could not be read from your data: {humanize(exc)}"))
     if rev is None:
         raise HTTPException(status_code=400, detail="Provide base_revenue or revenue_sql.")
     if rev < 0 or (vc or 0) < 0:

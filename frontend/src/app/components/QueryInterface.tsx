@@ -1,3 +1,4 @@
+import { friendlyMessage } from '../../lib/friendlyError';
 import { AnswerProof, Provenance } from './AnswerProof';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -503,7 +504,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
               finalResult = event.result;
             } else if (event.type === 'error') {
               // Surface backend error rather than silently falling back
-              finalResult = { text: event.message || 'An error occurred while processing your query.' };
+              finalResult = { text: friendlyMessage(event.message) || "We couldn't finish analysing that question. Please try again." };
             }
           } catch {
             // skip malformed lines
@@ -574,7 +575,7 @@ export function QueryInterface({ apiKey, initialQuery, onQueryProcessed, onNavig
         const userMessage =
           isNetworkError || isServiceUnavailable
             ? "You appear to be offline or the server is unreachable. Please check your internet connection and try again."
-            : `Error: ${fallbackErr.message || 'Failed to process your query.'}`;
+            : `We couldn't answer that. ${friendlyMessage(fallbackErr) || 'Please try again.'}`;
 
         setMessages((prev) => [...prev, {
           role: 'assistant',
