@@ -72,14 +72,21 @@ def get_org_connection_string(org, prefer_file_db: bool = True) -> Optional[str]
         import re
         safe_api_key = re.sub(r'[^a-zA-Z0-9_]', '', org.api_key)
 
-        # Fallback: check /data/ directory for the default file database
-        temp_db_path = f"/data/file_db_{safe_api_key}.sqlite"
-
-        if os.path.exists(temp_db_path):
-            conn_str = f"sqlite:///{temp_db_path}"
-            with FILE_DB_CACHE_LOCK:
-                FILE_DB_CACHE[org.api_key] = conn_str
-            return conn_str
+        # After a restart the in-memory note is gone: look where uploads are actually stored
+        # (the same place platform_store writes them: VELA_DATA_DIR, /data, or the working folder).
+        candidates = []
+        try:
+            from platform_store import platform_store_conn
+            candidates.append(platform_store_conn(org.api_key).replace("sqlite:///", "", 1))
+        except Exception:
+            pass
+        candidates.append(f"/data/file_db_{safe_api_key}.sqlite")
+        for temp_db_path in candidates:
+            if os.path.exists(temp_db_path):
+                conn_str = f"sqlite:///{temp_db_path}"
+                with FILE_DB_CACHE_LOCK:
+                    FILE_DB_CACHE[org.api_key] = conn_str
+                return conn_str
 
     return org.db_connection_string
 

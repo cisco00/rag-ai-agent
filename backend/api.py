@@ -281,7 +281,7 @@ async def friendly_http_exception_handler(request: Request, exc: _StarletteHTTPE
     The original is logged with a reference id so support can find it."""
     detail = exc.detail
     if isinstance(detail, str):
-        detail = _fe.strip_status_prefix(detail)      # "400: Invite token is invalid" -> "Invite token is invalid"
+        detail = _fe.rewrite_known(_fe.strip_status_prefix(detail))   # also "400: Invite token..." -> "Invite token..."
     if isinstance(detail, str) and _fe.looks_raw(detail):
         ref = _fe.new_ref()
         logger.error(f"[{ref}] {request.method} {request.url.path} -> {exc.status_code}: {_fe.mask_secrets(detail)[:2000]}")

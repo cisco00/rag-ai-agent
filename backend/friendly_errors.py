@@ -121,6 +121,21 @@ def strip_status_prefix(text: str) -> str:
     return re.sub(r"^\s*[1-5]\d\d:\s+", "", text)
 
 
+_KNOWN = [
+    (re.compile(r"^\s*No database( or file)? configured", re.I),
+     "There's no data to query yet. Upload a file or connect a database on the Data page, then ask again. "
+     "If you uploaded a file before, it may have been cleared when the server restarted, so please upload it again."),
+]
+
+
+def rewrite_known(text: str) -> str:
+    """Replace a few terse developer-style messages with ones that tell people what to do next."""
+    for rx, msg in _KNOWN:
+        if rx.search(text or ""):
+            return msg
+    return text
+
+
 def new_ref() -> str:
     return uuid.uuid4().hex[:8]
 
