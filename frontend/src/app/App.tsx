@@ -239,7 +239,8 @@ export default function App() {
   // Check for invite_token / reset_token on load and route to AuthPage if necessary
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('invite_token') || params.get('reset_token')) {
+    if (params.get('invite_token') || params.get('reset_token') || params.get('verify_token')
+        || (window.location.pathname.startsWith('/accept-invite') && params.get('token'))) {
       setPublicScreen('auth');
     }
   }, []);

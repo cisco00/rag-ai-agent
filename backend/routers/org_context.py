@@ -733,7 +733,7 @@ async def share_report(request: ShareSnapshotRequest, org=Depends(get_current_or
         )
         # APP_URL should be the *frontend* origin so the link opens in the browser.
         # Fall back to the backend origin if not set.
-        app_url = os.getenv("APP_URL", "http://localhost:5173").rstrip("/")
+        app_url = __import__("email_service").app_url().rstrip("/")
         share_url = f"{app_url}/shared/{shared_report.id}"
 
         return {

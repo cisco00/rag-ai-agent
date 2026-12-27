@@ -705,8 +705,12 @@ function ForgotPasswordForm({ setActiveTab, setError, setSuccess, isLoading, set
         setSuccess(null);
 
         try {
-            await api.post<any>('/auth/forgot-password', { email });
-            setSuccess("If an account exists, a reset link has been sent to your email.");
+            const r = await api.post<any>('/auth/forgot-password', { email });
+            if (r?.email_configured === false) {
+                setError(r.message || "Reset emails aren't set up on this server yet.");
+            } else {
+                setSuccess("If an account exists, a reset link has been sent to your email.");
+            }
             setEmail('');
         } catch (err: any) {
             setError(err.message || 'Request failed');
@@ -892,12 +896,14 @@ export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existin
     const [inviteStatuses, setInviteStatuses] = useState<any[]>([]);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
 
+    const [resendEmail, setResendEmail] = useState('');
     const [inviteToken, setInviteToken] = useState('');
     const [resetToken, setResetToken] = useState('');
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
-        const token = params.get('invite_token');
+        const legacy = window.location.pathname.startsWith('/accept-invite') ? params.get('token') : null;
+        const token = params.get('invite_token') || legacy;
         if (token) {
             setInviteToken(token);
             setActiveTab('invite');
@@ -907,6 +913,17 @@ export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existin
         if (rToken) {
             setResetToken(rToken);
             setActiveTab('reset');
+        }
+
+        const vToken = params.get('verify_token');
+        if (vToken) {
+            setActiveTab('login');
+            api.post<any>('/auth/verify-email', { token: vToken })
+                .then((r) => { setError(null); setSuccess(r?.message || 'Your email address is confirmed. You can sign in now.'); })
+                .catch((e: any) => setError(e?.message || 'This confirmation link is invalid or has expired.'))
+                .finally(() => {
+                    try { window.history.replaceState({}, '', window.location.pathname); } catch { /* ignore */ }
+                });
         }
     }, []);
 
@@ -996,9 +1013,11 @@ export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existin
                 role: inviteRole
             });
 
-            const link = `${window.location.origin}?invite_token=${res.token}`;
+            const link = res.invite_link || `${window.location.origin}/?invite_token=${res.token}`;
             setGeneratedInviteLink(link);
-            setSendInviteMessage(`Invitation generated for ${inviteEmail}`);
+            setSendInviteMessage(res.email_sent === false
+                ? `We couldn't email ${inviteEmail}. Copy the link below and send it to them yourself.`
+                : `Invitation emailed to ${inviteEmail}`);
             setInviteEmail('');
             fetchInviteStatuses();
         } catch (err: any) {
@@ -1268,7 +1287,30 @@ export function AuthPage({ onLoginSuccess, isSettingsMode = false, user, existin
                         {error && (
                             <div className="flex items-start gap-3 text-red-600 bg-red-50/80 backdrop-blur-sm p-4 rounded-2xl text-[13px] mb-8 border border-red-100 animate-in fade-in slide-in-from-top-4 duration-500">
                                 <AlertCircle className="size-5 shrink-0" />
-                                <span className="font-semibold leading-relaxed">{error}</span>
+                                <span className="font-semibold leading-relaxed">
+                                    {error}
+                                    {/confirm your email/i.test(error) && (
+                                        <span className="mt-2 flex gap-2 items-center">
+                                            <input
+                                                value={resendEmail}
+                                                onChange={(e) => setResendEmail(e.target.value)}
+                                                placeholder="Your email"
+                                                className="px-2 py-1 rounded border border-red-200 text-slate-700 text-xs"
+                                            />
+                                            <button
+                                                type="button"
+                                                className="underline text-xs"
+                                                onClick={async () => {
+                                                    try {
+                                                        const r = await api.post<any>('/auth/resend-verification', { email: resendEmail });
+                                                        setError(null);
+                                                        setSuccess(r?.message || 'Sent.');
+                                                    } catch (e: any) { setError(e?.message || 'Could not send.'); }
+                                                }}
+                                            >Send a new link</button>
+                                        </span>
+                                    )}
+                                </span>
                             </div>
                         )}
 

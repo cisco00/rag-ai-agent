@@ -59,6 +59,16 @@ async def register_individual(request: Request, body: RegisterIndividualRequest)
             password=body.password,
             display_name=body.display_name,
         )
+        if isinstance(result, dict) and result.pop("newly_registered", False):
+            try:
+                import threading, email_service
+                uid = (result.get("user") or {}).get("id")
+                tok = auth_module.create_email_verification_token(uid)
+                threading.Thread(
+                    target=email_service.send_verification_email,
+                    args=(body.email, email_service.verify_link(tok)), daemon=True).start()
+            except Exception:
+                logger.warning("Could not queue verification email", exc_info=True)
         return result
     except HTTPException:
         raise
@@ -253,24 +263,34 @@ async def invite_org_member(
         body.role = "employee"
 
     try:
-        from email_service import send_invite_email, APP_URL
+        import email_service
+        from email_service import send_invite_email
+        from fastapi.concurrency import run_in_threadpool
         token = auth_module.create_invite(
             org_id=org_id,
             email=body.email,
             role=body.role,
             invited_by=user["id"],
         )
-        invite_url = f"{APP_URL}/accept-invite?token={token}"
+        invite_url = email_service.invite_link(token)
         from models import get_org_by_id
         org = get_org_by_id(org_id)
-        send_invite_email(
-            to_email=body.email,
-            org_name=org.name if org else "Organisation",
-            role=body.role,
-            invite_url=invite_url,
-            invited_by=user.get("display_name") or user.get("email"),
-        )
-        return {"status": "invited", "email": body.email, "role": body.role}
+        try:
+            email_sent = bool(await run_in_threadpool(
+                send_invite_email,
+                to_email=body.email,
+                org_name=org.name if org else "Organisation",
+                role=body.role,
+                invite_url=invite_url,
+                invited_by=user.get("display_name") or user.get("email"),
+            ))
+        except Exception:
+            logger.warning("Invite email failed", exc_info=True)
+            email_sent = False
+        return {"status": "invited", "email": body.email, "role": body.role,
+                "email_sent": email_sent, "invite_link": invite_url,
+                "message": None if email_sent else
+                "The invitation was created but the email could not be sent. Copy the link and send it yourself."}
     except HTTPException:
         raise
     except Exception as exc:
@@ -301,7 +321,9 @@ async def transfer_admin(
         )
         # Send notifications (best-effort)
         try:
-            from email_service import send_email, APP_URL
+            import email_service
+            from email_service import send_email
+            APP_URL = email_service.app_url()
             send_email(
                 body.new_admin_email,
                 "You are now the organisation administrator",

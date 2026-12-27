@@ -26,15 +26,30 @@ from models import (
 )
 from database import DatabaseManager
 from dependencies import get_current_org, FILE_DB_CACHE, FILE_DB_CACHE_LOCK, require_permission, limiter
+import email_service
 from email_service import send_welcome_email, send_invite_email
 from schemas import (
     RegisterRequest, ConfigRequest, LoginRequest, RegisterUserRequest,
-    AcceptInviteRequest, InviteRequest, ForgotPasswordRequest, ResetPasswordRequest,
+    AcceptInviteRequest, InviteRequest, VerifyEmailRequest, ResendVerificationRequest, ForgotPasswordRequest, ResetPasswordRequest,
     RefreshRequest
 )
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _send_in_background(fn, *args):
+    """Run a mail send on a worker thread so the request never waits on SMTP."""
+    import threading
+
+    def _run():
+        try:
+            if not fn(*args):
+                logger.warning("Email via %s was not sent (not configured or failed)", fn.__name__)
+        except Exception:
+            logger.warning("Email via %s failed", fn.__name__, exc_info=True)
+
+    threading.Thread(target=_run, daemon=True).start()
 
 
 # ── Organization Registration ────────────────────────────────────────────────
@@ -54,10 +69,11 @@ async def register(request: Request, payload: RegisterRequest):
                 update_org_db(org.api_key, db_conn_str)
                 org.db_connection_string = db_conn_str
                 logger.info(f"Auto-provisioned database for org: {org.name}")
-
-                send_welcome_email(payload.email, org.name, org.api_key)
         except Exception as e:
             logger.error(f"Failed to auto-provision database: {e}")
+
+        if payload.email:
+            _send_in_background(send_welcome_email, payload.email, org.name)
 
         return {
             "message": "Organization created successfully",
@@ -163,6 +179,14 @@ async def register_first_user_route(request: Request,
             org_id=org.id
         )
         auth_module._set_auth_cookies(response, res["refresh_token"], res["api_key"])
+        try:
+            uid = (res.get("user") or {}).get("id")
+            if uid:
+                tok = auth_module.create_email_verification_token(uid)
+                _send_in_background(email_service.send_verification_email,
+                                    payload.email, email_service.verify_link(tok))
+        except Exception:
+            logger.warning("Could not queue verification email", exc_info=True)
         return res
     except Exception as e:
         logger.error(f"Register first user failed: {e}")
@@ -189,6 +213,8 @@ async def login_route(request: Request, payload: LoginRequest, response: Respons
     try:
         # Validate credentials first (raises 401 if wrong).
         res = auth_module.login_user(email=payload.email, password=payload.password)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Login failed: {e}")
         raise HTTPException(status_code=401, detail=str(e))
@@ -240,39 +266,70 @@ async def refresh_route(payload: RefreshRequest):
 @router.post("/forgot-password")
 @limiter.limit("5/minute")
 async def forgot_password_route(request: Request, payload: ForgotPasswordRequest):
-    """Generate a password reset token and send an email."""
-    try:
-        token = auth_module.create_password_reset_token(payload.email)
-        if token:
-            # We found a user, send the email
-            # Build the reset URL (frontend should handle this route)
-            reset_url = f"{auth_module.APP_URL}/auth?reset_token={token}"
-            # Need to import send_password_reset_email or similar
-            from email_service import send_password_reset_email
-            send_password_reset_email(payload.email, reset_url)
-        
-        # Always return success to prevent email enumeration
-        return {"message": "If an account exists for that email, a reset link has been sent."}
-    except Exception as e:
-        logger.error(f"Forgot password failed: {e}")
-        # Still return success to prevent enumeration
-        return {"message": "If an account exists for that email, a reset link has been sent."}
+    """Send a reset link. The reply and its timing are the same whether or not the account exists."""
+    generic = {"message": "If an account exists for that email, a reset link has been sent."}
+    if not email_service.is_configured():
+        logger.warning("Password reset requested but email sending is not configured")
+        return {"message": "Password reset emails aren't set up on this server yet. "
+                           "Please ask your administrator to reset your password.",
+                "email_configured": False}
+
+    def _work(email: str):
+        try:
+            token = auth_module.create_password_reset_token(email)
+            if token:
+                email_service.send_password_reset_email(email, email_service.reset_link(token))
+        except Exception:
+            logger.warning("Password reset email failed", exc_info=True)
+
+    import threading
+    threading.Thread(target=_work, args=(payload.email,), daemon=True).start()
+    return generic
 
 
 @router.post("/reset-password")
 @limiter.limit("5/minute")
 async def reset_password_route(request: Request, payload: ResetPasswordRequest):
-    """Reset a user's password using a valid token."""
+    """Reset a user's password using a valid token (also signs out other sessions)."""
     try:
-        success = auth_module.reset_password_with_token(payload.token, payload.password)
-        if not success:
+        res = auth_module.reset_password_with_token_ex(payload.token, payload.password)
+        if not res:
             raise HTTPException(status_code=400, detail="Invalid or expired reset token.")
+        _send_in_background(email_service.send_password_changed_email, res["email"])
         return {"message": "Password reset successfully. You can now login with your new password."}
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Reset password failed: {e}")
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/verify-email")
+@limiter.limit("10/minute")
+async def verify_email_route(request: Request, payload: VerifyEmailRequest):
+    """Confirm an email address from the link we emailed."""
+    email = auth_module.verify_email_with_token(payload.token)
+    if not email:
+        raise HTTPException(status_code=400,
+                            detail="This confirmation link is invalid or has expired. Request a new one from the sign-in page.")
+    return {"message": "Your email address is confirmed. You can sign in now.", "email": email}
+
+
+@router.post("/resend-verification")
+@limiter.limit("3/minute")
+async def resend_verification_route(request: Request, payload: ResendVerificationRequest):
+    """Send a new confirmation link. Same reply whether or not the account exists."""
+    def _work(email: str):
+        try:
+            user = auth_module.get_user_by_email_global(email.lower().strip())
+            if user and not user.get("email_verified"):
+                tok = auth_module.create_email_verification_token(user["id"])
+                email_service.send_verification_email(user["email"], email_service.verify_link(tok))
+        except Exception:
+            logger.warning("Resend verification failed", exc_info=True)
+    import threading
+    threading.Thread(target=_work, args=(payload.email,), daemon=True).start()
+    return {"message": "If that account needs confirming, we've sent a new link."}
 
 
 @router.post("/invite")
@@ -287,20 +344,16 @@ async def invite_user_route(request: InviteRequest,
             invited_by=user["id"],
         )
 
-        # Send invitation email (best-effort: don't fail the invite if email fails)
+        invite_url = email_service.invite_link(token)
+        org = get_org_by_id(user["org_id"])
+        org_name = org.name if org else "Vela"
+        invited_by_name = user.get("display_name") or user.get("email") or None
+        email_sent = False
         try:
-            from email_service import APP_URL
-            invite_url = f"{APP_URL}/accept-invite?token={token}"
-            org = get_org_by_id(user["org_id"])
-            org_name = org.name if org else "Vela"
-            invited_by_name = user.get("display_name") or user.get("email") or None
-            send_invite_email(
-                to_email=request.email,
-                org_name=org_name,
-                role=request.role,
-                invite_url=invite_url,
-                invited_by=invited_by_name,
-            )
+            email_sent = bool(await run_in_threadpool(
+                send_invite_email,
+                to_email=request.email, org_name=org_name, role=request.role,
+                invite_url=invite_url, invited_by=invited_by_name))
         except Exception as email_err:
             logger.warning(f"Invite created but email failed: {email_err}")
 
@@ -318,7 +371,10 @@ async def invite_user_route(request: InviteRequest,
         except Exception:
             pass
 
-        return {"token": token, "email": request.email, "role": request.role}
+        return {"token": token, "email": request.email, "role": request.role,
+                "email_sent": email_sent, "invite_link": invite_url,
+                "message": None if email_sent else
+                "The invitation was created but the email could not be sent. Copy the link and send it yourself."}
     except Exception as e:
         logger.error(f"Invite failed: {e}")
         raise HTTPException(status_code=400, detail=str(e))

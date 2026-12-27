@@ -39,7 +39,8 @@ from dependencies import (
 )
 
 # ─── Application URL (used in password-reset emails) ─────────────────────────
-APP_URL: str = os.getenv("APP_URL", "http://localhost:5173")
+from email_service import app_url as _app_url
+APP_URL: str = _app_url()
 
 # ─── Cookie configuration ─────────────────────────────────────────────────────
 _SECURE_COOKIES: bool = os.getenv("SECURE_COOKIES", "true").lower() not in ("false", "0", "no")
@@ -183,6 +184,15 @@ def ensure_auth_tables():
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS email_verification_tokens (
+                id         SERIAL PRIMARY KEY,
+                user_id    INTEGER NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                used       INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS activity_logs (
                 id         SERIAL PRIMARY KEY,
                 user_id    INTEGER,
@@ -272,6 +282,15 @@ def ensure_auth_tables():
             );
 
             CREATE TABLE IF NOT EXISTS password_reset_tokens (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                used       INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS email_verification_tokens (
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id    INTEGER NOT NULL,
                 token_hash TEXT NOT NULL UNIQUE,
@@ -756,7 +775,9 @@ def register_individual(email: str, password: str,
     ws_id = create_personal_workspace(user_id, name)
     log_activity(user_id, org_id, "Individual Registration", {"email": email})
 
-    return login_user(email=email, password=password)
+    res = login_user(email=email, password=password, enforce_verification=False)
+    res["newly_registered"] = True
+    return res
 
 
 # ─── Domain Verification ──────────────────────────────────────────────────────
@@ -1029,7 +1050,8 @@ def transfer_admin(org_id: int, current_admin_id: int, new_admin_email: str) -> 
 # ─── User CRUD ────────────────────────────────────────────────────────────────
 
 def create_user(org_id: Optional[int], email: str, password: str,
-                role: str = "analyst", display_name: Optional[str] = None) -> dict:
+                role: str = "analyst", display_name: Optional[str] = None,
+                email_verified: bool = False) -> dict:
     email = email.lower().strip()
     if get_user_by_email_global(email):
         raise HTTPException(
@@ -1046,25 +1068,25 @@ def create_user(org_id: Optional[int], email: str, password: str,
             try:
                 result = conn.execute(text("""
                     INSERT INTO users
-                        (org_id, email, display_name, password_hash, role, is_active, created_at)
-                    VALUES (:org_id, :email, :display_name, :pw_hash, :role, 1, :now)
+                        (org_id, email, display_name, password_hash, role, is_active, email_verified, created_at)
+                    VALUES (:org_id, :email, :display_name, :pw_hash, :role, 1, :ev, :now)
                     RETURNING id
                 """), {
                     "org_id": org_id, "email": email.lower().strip(),
                     "display_name": display_name or email.split("@")[0],
-                    "pw_hash": pw_hash, "role": role, "now": now,
+                    "pw_hash": pw_hash, "role": role, "now": now, "ev": 1 if email_verified else 0,
                 })
                 user_id = result.scalar()
             except Exception:
                 # SQLite fallback (no RETURNING support on older versions)
                 conn.execute(text("""
                     INSERT INTO users
-                        (org_id, email, display_name, password_hash, role, is_active, created_at)
-                    VALUES (:org_id, :email, :display_name, :pw_hash, :role, 1, :now)
+                        (org_id, email, display_name, password_hash, role, is_active, email_verified, created_at)
+                    VALUES (:org_id, :email, :display_name, :pw_hash, :role, 1, :ev, :now)
                 """), {
                     "org_id": org_id, "email": email.lower().strip(),
                     "display_name": display_name or email.split("@")[0],
-                    "pw_hash": pw_hash, "role": role, "now": now,
+                    "pw_hash": pw_hash, "role": role, "now": now, "ev": 1 if email_verified else 0,
                 })
                 user_id = conn.execute(
                     text("SELECT id FROM users WHERE org_id=:o AND email=:e"),
@@ -1174,6 +1196,14 @@ def change_password(user_id: int, current_password: str, new_password: str) -> N
                 text("UPDATE users SET password_hash=:h WHERE id=:id"),
                 {"h": new_hash, "id": user_id},
             )
+    try:
+        u = get_user_by_id(user_id)
+        if u and u.get("email"):
+            import threading, email_service
+            threading.Thread(target=email_service.send_password_changed_email,
+                             args=(u["email"],), daemon=True).start()
+    except Exception:
+        logger.warning("Could not queue password-changed email", exc_info=True)
 
 
 # ─── Login / Refresh / Logout ─────────────────────────────────────────────────
@@ -1190,10 +1220,12 @@ def register_first_user(email: str, password: str,
                             detail="org_id is required for register_first_user")
     create_user(org_id=org_id, email=email, password=password,
                 role="owner", display_name=display_name)
-    return login_user(email=email, password=password, org_id=org_id)
+    return login_user(email=email, password=password, org_id=org_id,
+                      enforce_verification=False)
 
 
-def login_user(email: str, password: str, org_id: Optional[int] = None) -> dict:
+def login_user(email: str, password: str, org_id: Optional[int] = None,
+               enforce_verification: bool = True) -> dict:
     email = email.lower().strip()
     user  = get_user_by_email(org_id, email) if org_id else get_user_by_email_global(email)
     if not user:
@@ -1207,6 +1239,13 @@ def login_user(email: str, password: str, org_id: Optional[int] = None) -> dict:
         _eh = hashlib.sha256(email.encode()).hexdigest()[:12]
         logger.warning(f"Login failed: wrong password email_hash={_eh}…")
         raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    if enforce_verification and require_email_verification() and not user.get("email_verified"):
+        raise HTTPException(
+            status_code=403,
+            detail="Please confirm your email address first. We sent you a link when you signed up. "
+                   "You can ask for a new one on the sign-in page.",
+        )
 
     effective_org_id = user.get("org_id")
 
@@ -1324,6 +1363,7 @@ def login_user(email: str, password: str, org_id: Optional[int] = None) -> dict:
             "display_name": user["display_name"],
             "role":         user["role"],
             "is_superuser": bool(user.get("is_superuser")),
+            "email_verified": bool(user.get("email_verified")),
             "permissions":  get_role_permissions(user["role"]),
         },
     }
@@ -1433,28 +1473,39 @@ def accept_invite(raw_token: str, password: str,
     import hashlib
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     now        = datetime.now(timezone.utc).isoformat()
-    
+
+    # Check the password BEFORE using up the invite, so a weak password never burns it.
+    validate_password_strength(password)
+
     with admin_engine.connect() as conn:
         with conn.begin():
             invite = conn.execute(
                 text("""
-                    UPDATE invite_tokens 
-                    SET used = 1 
-                    WHERE token_hash = :h AND used = 0 AND expires_at > :now 
+                    UPDATE invite_tokens
+                    SET used = 1
+                    WHERE token_hash = :h AND used = 0 AND expires_at > :now
                     RETURNING org_id, email, role, token_hash
                 """),
                 {"h": token_hash, "now": now},
             ).mappings().first()
-            
+
     if not invite or not hmac.compare_digest(invite["token_hash"], token_hash):
         raise HTTPException(status_code=400, detail="Invite token is invalid or has expired.")
-        
-    create_user(
-        org_id=invite["org_id"], email=invite["email"],
-        password=password, role=invite["role"],
-        display_name=display_name,
-    )
-    
+
+    try:
+        # The invitation arrived by email, so the address is already proven to belong to this person.
+        create_user(
+            org_id=invite["org_id"], email=invite["email"],
+            password=password, role=invite["role"],
+            display_name=display_name, email_verified=True,
+        )
+    except Exception:
+        # Anything that stops the account being created gives the invite back.
+        with admin_engine.connect() as conn:
+            with conn.begin():
+                conn.execute(text("UPDATE invite_tokens SET used = 0 WHERE token_hash = :h"), {"h": token_hash})
+        raise
+
     return login_user(email=invite["email"], password=password, org_id=invite["org_id"])
 
 
@@ -1636,34 +1687,92 @@ def create_password_reset_token(email: str) -> Optional[str]:
     return raw
 
 
-def reset_password_with_token(raw_token: str, new_password: str) -> bool:
-    """Validates the reset token and updates the user's password."""
+def reset_password_with_token_ex(raw_token: str, new_password: str) -> Optional[dict]:
+    """Validates the reset token and updates the password. Returns {"user_id", "email"} or None.
+
+    Also signs the user out everywhere: if someone else had a session, resetting the password ends it
+    (access tokens already issued expire on their own within ACCESS_TOKEN_TTL minutes)."""
     import hashlib
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     now = datetime.now(timezone.utc).isoformat()
-    
+
     validate_password_strength(new_password)
     new_hash = hash_password(new_password)
-    
+
     with admin_engine.connect() as conn:
         with conn.begin():
             row = conn.execute(text("""
-                UPDATE password_reset_tokens 
-                SET used = 1 
+                UPDATE password_reset_tokens
+                SET used = 1
                 WHERE token_hash = :h AND used = 0 AND expires_at > :now
                 RETURNING user_id, token_hash
             """), {"h": token_hash, "now": now}).mappings().first()
-            
+
             if not row or not hmac.compare_digest(row["token_hash"], token_hash):
-                return False
-            
+                return None
+
             user_id = row["user_id"]
-            
+
             conn.execute(
-                text("UPDATE users SET password_hash = :h WHERE id = :uid"), 
+                text("UPDATE users SET password_hash = :h WHERE id = :uid"),
                 {"h": new_hash, "uid": user_id}
             )
-    return True
+            # a reset proves the person controls this mailbox
+            conn.execute(text("UPDATE users SET email_verified = 1 WHERE id = :uid"), {"uid": user_id})
+            email = conn.execute(text("SELECT email FROM users WHERE id = :uid"), {"uid": user_id}).scalar()
+    try:
+        revoke_user_tokens(user_id)
+    except Exception as exc:
+        logger.warning("Could not revoke sessions after password reset for user %s: %s", user_id, exc)
+    return {"user_id": user_id, "email": email}
+
+
+def reset_password_with_token(raw_token: str, new_password: str) -> bool:
+    """Backwards-compatible wrapper."""
+    return reset_password_with_token_ex(raw_token, new_password) is not None
+
+
+# ─── Email verification ───────────────────────────────────────────────────────
+
+EMAIL_VERIFY_TTL_HOURS = 24
+
+
+def require_email_verification() -> bool:
+    """Opt-in (REQUIRE_EMAIL_VERIFICATION=true): block sign-in until the address is confirmed."""
+    return os.getenv("REQUIRE_EMAIL_VERIFICATION", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def create_email_verification_token(user_id: int) -> str:
+    import hashlib
+    raw = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw.encode()).hexdigest()
+    now = datetime.now(timezone.utc)
+    with admin_engine.connect() as conn:
+        with conn.begin():
+            conn.execute(text("""
+                INSERT INTO email_verification_tokens (user_id, token_hash, expires_at, used, created_at)
+                VALUES (:uid, :h, :exp, 0, :now)
+            """), {"uid": user_id, "h": token_hash,
+                   "exp": (now + timedelta(hours=EMAIL_VERIFY_TTL_HOURS)).isoformat(), "now": now.isoformat()})
+    return raw
+
+
+def verify_email_with_token(raw_token: str) -> Optional[str]:
+    """Marks the address as confirmed. Returns the email, or None if the link is invalid/expired/used."""
+    import hashlib
+    token_hash = hashlib.sha256((raw_token or "").encode()).hexdigest()
+    now = datetime.now(timezone.utc).isoformat()
+    with admin_engine.connect() as conn:
+        with conn.begin():
+            row = conn.execute(text("""
+                UPDATE email_verification_tokens SET used = 1
+                WHERE token_hash = :h AND used = 0 AND expires_at > :now
+                RETURNING user_id
+            """), {"h": token_hash, "now": now}).mappings().first()
+            if not row:
+                return None
+            conn.execute(text("UPDATE users SET email_verified = 1 WHERE id = :uid"), {"uid": row["user_id"]})
+            return conn.execute(text("SELECT email FROM users WHERE id = :uid"), {"uid": row["user_id"]}).scalar()
 
 
 # ─── Permission helpers ───────────────────────────────────────────────────────

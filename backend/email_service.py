@@ -37,7 +37,45 @@ SMTP_PASS     = os.getenv("SMTP_PASS", "")
 SMTP_USE_SSL  = os.getenv("SMTP_USE_SSL", "false").lower() == "true"
 EMAIL_FROM    = os.getenv("EMAIL_FROM", SMTP_USER)
 EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Vela")
-APP_URL       = os.getenv("APP_URL", "https://your-app.com")
+SMTP_TIMEOUT  = float(os.getenv("SMTP_TIMEOUT", "15"))      # seconds; a slow mail server must not hang a request
+
+
+def app_url() -> str:
+    """The address of the web app, for links in emails and share links.
+
+    Uses APP_URL; otherwise the first CORS_ORIGINS entry (that *is* the frontend address);
+    otherwise localhost for development. One resolver so every email agrees.
+    """
+    explicit = os.getenv("APP_URL", "").strip()
+    if explicit:
+        return explicit.rstrip("/")
+    origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*"]
+    if origins:
+        return origins[0].rstrip("/")
+    return "http://localhost:5173"
+
+
+APP_URL = app_url()
+if not os.getenv("APP_URL", "").strip() and APP_URL.startswith("http://localhost") \
+        and os.getenv("ENVIRONMENT", "development").lower() in ("production", "staging"):
+    logger.warning("[Email] APP_URL is not set: links in emails will point to %s. Set APP_URL to your frontend address.", APP_URL)
+
+
+def invite_link(token: str) -> str:
+    return f"{app_url()}/?invite_token={token}"
+
+
+def reset_link(token: str) -> str:
+    return f"{app_url()}/?reset_token={token}"
+
+
+def verify_link(token: str) -> str:
+    return f"{app_url()}/?verify_token={token}"
+
+
+def is_configured() -> bool:
+    """True when emails can actually be sent (otherwise they are only printed to the log)."""
+    return bool(SMTP_HOST and SMTP_USER and SMTP_PASS)
 
 # ── Base HTML template ────────────────────────────────────────────────────────
 
@@ -134,11 +172,11 @@ def send_email(
         msg.attach(MIMEText(html_body, "html", "utf-8"))
 
         if SMTP_USE_SSL:
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT) as server:
+            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
                 server.login(SMTP_USER, SMTP_PASS)
                 server.send_message(msg)
         else:
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
                 server.ehlo()
                 server.starttls()
                 server.login(SMTP_USER, SMTP_PASS)
@@ -165,22 +203,20 @@ def send_email_mock(to_email: str, subject: str, body: str) -> bool:
 
 # ── Typed template senders ────────────────────────────────────────────────────
 
-def send_welcome_email(to_email: str, org_name: str, api_key: str) -> bool:
-    """Sent after an org is registered."""
+def send_welcome_email(to_email: str, org_name: str, api_key: Optional[str] = None) -> bool:
+    """Sent after an org is registered. The API key is deliberately NOT included: email is not a safe place
+    for a secret. It is shown once in the app when the organization is created."""
     html = _base_html("Welcome to Vela", f"""
         {_h2("Welcome to Vela! 🎉")}
-        {_p(f"Your organisation <strong>{org_name}</strong> is ready. Here's your API key — save it somewhere safe.")}
-        {_box(api_key)}
-        {_p("You'll need this key to configure integrations and for API access.")}
-        {_btn("Go to Dashboard", APP_URL)}
-        {_p('<span style="color:#94a3b8;font-size:13px;">Never share your API key publicly.</span>')}
+        {_p(f"Your organisation <strong>{org_name}</strong> is ready.")}
+        {_p("Sign in to connect your data and ask your first question. If you need an API key for integrations, you can find it in your organisation settings after signing in.")}
+        {_btn("Go to Dashboard", app_url())}
     """)
     text = (
         f"Welcome to Vela!\n\n"
         f"Your organisation '{org_name}' is ready.\n\n"
-        f"API Key: {api_key}\n\n"
-        f"Dashboard: {APP_URL}\n\n"
-        f"Never share your API key publicly."
+        f"Sign in: {app_url()}\n\n"
+        f"If you need an API key for integrations, you can find it in your organisation settings after signing in."
     )
     return send_email(to_email, f"Welcome to Vela — {org_name}", html, text)
 
@@ -226,6 +262,39 @@ def send_password_reset_email(to_email: str, reset_url: str) -> bool:
         f"If you didn't request this, ignore this email."
     )
     return send_email(to_email, "Reset your Vela password", html, text)
+
+
+def send_verification_email(to_email: str, verify_url: str) -> bool:
+    """Sent after self sign-up so we know the address belongs to the person who registered."""
+    footer_text = '<span style="color:#94a3b8;font-size:13px;">This link expires in 24 hours. If you didn\'t create a Vela account, you can safely ignore this email.</span>'
+    html = _base_html("Confirm your email", f"""
+        {_h2("Confirm your email address")}
+        {_p("Thanks for signing up for Vela. Please confirm that this email address is yours.")}
+        {_btn("Confirm email", verify_url)}
+        {_p(footer_text)}
+    """)
+    text = (
+        f"Confirm your email address for Vela:\n{verify_url}\n\n"
+        f"This link expires in 24 hours. If you didn't create an account, ignore this email."
+    )
+    return send_email(to_email, "Confirm your email for Vela", html, text)
+
+
+def send_password_changed_email(to_email: str) -> bool:
+    """Sent after a password is changed or reset, so an unexpected change is noticed."""
+    footer_text = '<span style="color:#94a3b8;font-size:13px;">If this was you, no action is needed.</span>'
+    html = _base_html("Your password was changed", f"""
+        {_h2("Your password was changed")}
+        {_p("The password for your Vela account was just changed, and any other devices were signed out.")}
+        {_p("<strong>If you did not do this</strong>, reset your password right away and contact your organisation admin.")}
+        {_btn("Reset password", app_url() + "/auth")}
+        {_p(footer_text)}
+    """)
+    text = (
+        "The password for your Vela account was just changed, and other devices were signed out.\n\n"
+        f"If you did not do this, reset your password now: {app_url()}/auth and contact your organisation admin."
+    )
+    return send_email(to_email, "Your Vela password was changed", html, text)
 
 
 def send_alert_email(
@@ -357,11 +426,11 @@ def send_email_with_attachments(
             msg.attach(part)
 
         if SMTP_USE_SSL:
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT) as server:
+            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
                 server.login(SMTP_USER, SMTP_PASS)
                 server.send_message(msg)
         else:
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
                 server.ehlo()
                 server.starttls()
                 server.login(SMTP_USER, SMTP_PASS)

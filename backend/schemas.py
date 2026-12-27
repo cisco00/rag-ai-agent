@@ -48,6 +48,12 @@ class AcceptInviteRequest(BaseModel):
     password: str
     display_name: Optional[str] = None
 
+class VerifyEmailRequest(BaseModel):
+    token: str
+
+class ResendVerificationRequest(BaseModel):
+    email: str
+
 class ForgotPasswordRequest(BaseModel):
     email: str
 

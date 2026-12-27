@@ -73,7 +73,7 @@ async def publish_one_dashboard(dashboard_id: int, org=Depends(get_current_org),
     if not get_dashboard(dashboard_id, org.id, user_id=user["id"], role_id=user["role"]):
         raise HTTPException(status_code=404, detail="Dashboard not found.")
     token    = publish_dashboard(dashboard_id, org.id, user_id=user["id"])
-    base_url = os.getenv("APP_URL", "http://localhost:5173")
+    base_url = __import__("email_service").app_url()
     return {"status": "success", "share_url": f"{base_url}/dashboards/shared/{token}"}
 
 
@@ -176,7 +176,7 @@ async def get_or_create_card_embed_token(
     token = generate_card_embed_token(card_id, org.id)
     if not token:
         raise HTTPException(status_code=404, detail="Card not found.")
-    base_url = os.getenv("APP_URL", "http://localhost:5173")
+    base_url = __import__("email_service").app_url()
     return {
         "embed_token": token,
         "embed_url": f"{base_url}/embed/card/{token}",
