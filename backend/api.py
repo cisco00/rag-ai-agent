@@ -669,6 +669,34 @@ app.add_middleware(
 )
 app.add_middleware(_CollapseSlashes)
 
+
+class _RealClientIP:
+    """Behind a hosting proxy (Railway) every request appears to come from the proxy.
+    Use the address the proxy recorded, so rate limits are per visitor, not shared by everyone.
+
+    Takes the entry `TRUST_PROXY_HOPS` from the right of X-Forwarded-For (default 1): the proxy
+    appends the real address on the right, while anything a visitor sends sits to its left and
+    cannot be used to dodge limits. Off on the desktop app (no proxy there).
+    """
+
+    def __init__(self, app, hops: int = 1):
+        self.app, self.hops = app, max(1, hops)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            for k, v in scope.get("headers", []):
+                if k == b"x-forwarded-for":
+                    parts = [p.strip() for p in v.decode("latin-1").split(",") if p.strip()]
+                    if len(parts) >= self.hops:
+                        scope = dict(scope)
+                        scope["client"] = (parts[-self.hops], (scope.get("client") or ("", 0))[1])
+                    break
+        await self.app(scope, receive, send)
+
+
+if os.getenv("ENVIRONMENT", "").lower() != "desktop" and os.getenv("TRUST_PROXY", "1").lower() not in ("0", "false"):
+    app.add_middleware(_RealClientIP, hops=int(os.getenv("TRUST_PROXY_HOPS", "1")))
+
 # SPA Fallback Path Logic
 def get_static_dir():
     # Fix: api.py is in backend/, so project_root is parent of backend/
