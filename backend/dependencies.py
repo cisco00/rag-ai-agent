@@ -91,6 +91,16 @@ def get_org_connection_string(org, prefer_file_db: bool = True) -> Optional[str]
     return org.db_connection_string
 
 
+def resolve_query_connection(org, use_file: Optional[bool] = None) -> Optional[str]:
+    """Pick the data to query. use_file=True forces the uploaded files, False forces the connected
+    database; by default (None) a connected database wins, otherwise the uploaded files are used."""
+    if use_file is True:
+        return get_org_connection_string(org, prefer_file_db=True)
+    if use_file is False:
+        return get_org_connection_string(org, prefer_file_db=False)
+    return org.db_connection_string or get_org_connection_string(org, prefer_file_db=True)
+
+
 async def get_current_org(x_api_key: str = Header(None)):
     """Dependency to get the current organization from the X-API-KEY header."""
     # Desktop mode: a single local user. Prefer the key the app sends; otherwise

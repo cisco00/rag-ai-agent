@@ -1626,7 +1626,7 @@ async def fill_missing_values_endpoint(
     user=Depends(require_permission("MUTATE_TABLES"))
 ):
     with FILE_DB_CACHE_LOCK:
-        conn_str = FILE_DB_CACHE.get(org.api_key) or org.db_connection_string
+        conn_str = get_org_connection_string(org)
     if not conn_str:
         raise HTTPException(status_code=400, detail="No database configured.")
     db_manager = None
@@ -1655,7 +1655,7 @@ async def delete_table_endpoint(table_name: str, org=Depends(get_current_org),
                                 user=Depends(require_permission("MUTATE_TABLES"))):
     """Delete a table (only copies allowed)"""
     with FILE_DB_CACHE_LOCK:
-        conn_str = FILE_DB_CACHE.get(org.api_key) or org.db_connection_string
+        conn_str = get_org_connection_string(org)
     if not conn_str:
         raise HTTPException(status_code=400, detail="No database configured.")
     
@@ -1685,7 +1685,7 @@ async def delete_table_endpoint(table_name: str, org=Depends(get_current_org),
 async def rename_column_endpoint(table_name: str, request: RenameColumnRequest, org=Depends(get_current_org),
                                  user=Depends(require_permission("MUTATE_TABLES"))):
     with FILE_DB_CACHE_LOCK:
-        conn_str = FILE_DB_CACHE.get(org.api_key) or org.db_connection_string
+        conn_str = get_org_connection_string(org)
     if not conn_str:
         raise HTTPException(status_code=400, detail="No database configured.")
     db_manager = None
@@ -1708,7 +1708,7 @@ async def rename_column_endpoint(table_name: str, request: RenameColumnRequest, 
 async def drop_column_endpoint(table_name: str, column_name: str, org=Depends(get_current_org),
                                user=Depends(require_permission("MUTATE_TABLES"))):
     with FILE_DB_CACHE_LOCK:
-        conn_str = FILE_DB_CACHE.get(org.api_key) or org.db_connection_string
+        conn_str = get_org_connection_string(org)
     if not conn_str:
         raise HTTPException(status_code=400, detail="No database configured.")
     db_manager = None
@@ -1731,7 +1731,7 @@ async def drop_column_endpoint(table_name: str, column_name: str, org=Depends(ge
 async def delete_row_endpoint(table_name: str, row_id: str, org=Depends(get_current_org),
                               user=Depends(require_permission("MUTATE_TABLES"))):
     with FILE_DB_CACHE_LOCK:
-        conn_str = FILE_DB_CACHE.get(org.api_key) or org.db_connection_string
+        conn_str = get_org_connection_string(org)
     if not conn_str:
         raise HTTPException(status_code=400, detail="No database configured.")
     db_manager = None
@@ -1761,7 +1761,7 @@ async def delete_row_endpoint(table_name: str, row_id: str, org=Depends(get_curr
 async def get_stats(org=Depends(get_current_org)):
     """Get statistics for all tables"""
     with FILE_DB_CACHE_LOCK:
-        conn_str = FILE_DB_CACHE.get(org.api_key) or org.db_connection_string
+        conn_str = get_org_connection_string(org)
     if not conn_str:
         # If DB not configured, return empty list instead of error for overview
         return {"tables": []}

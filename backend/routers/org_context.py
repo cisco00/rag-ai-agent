@@ -24,7 +24,7 @@ from models import (
 from exceptions import RAGAgentError, ModelAPIError
 from database import DatabaseManager
 from dependencies import (
-    get_current_org, get_org_connection_string, get_cached_schema_summary,
+    get_current_org, get_org_connection_string, resolve_query_connection, get_cached_schema_summary,
     require_permission, FILE_DB_CACHE, FILE_DB_CACHE_LOCK
 )
 from auth import get_current_user
@@ -299,7 +299,7 @@ async def _reusable_answer(request, org, user):
 
 @router.post("/query", response_model=QueryResponse)
 async def execute_query(request: QueryRequest, org=Depends(get_current_org), user=Depends(get_current_user)):
-    conn_str = get_org_connection_string(org, prefer_file_db=request.use_file)
+    conn_str = resolve_query_connection(org, request.use_file)
     if not conn_str:
         raise HTTPException(status_code=400, detail="No database configured.")
     
@@ -502,7 +502,7 @@ async def execute_query(request: QueryRequest, org=Depends(get_current_org), use
 @router.post("/query/stream")
 async def stream_query(request: QueryRequest, org=Depends(get_current_org), user=Depends(get_current_user)):
     """SSE endpoint that streams thinking steps + final result as they arrive."""
-    conn_str = get_org_connection_string(org, prefer_file_db=request.use_file)
+    conn_str = resolve_query_connection(org, request.use_file)
     if not conn_str:
         raise HTTPException(status_code=400, detail="No database configured.")
 
