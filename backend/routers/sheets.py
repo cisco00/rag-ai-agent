@@ -6,6 +6,7 @@ import html as html_mod
 import json
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, HTMLResponse
 from pydantic import BaseModel
 
@@ -21,6 +22,11 @@ from google_sheets import (
     create_sync,
     delete_sync,
     run_sync,
+    make_state,
+    check_state,
+    schedule_sync,
+    validate_query,
+    validate_cron,
 )
 
 router = APIRouter()
@@ -41,6 +47,7 @@ class SyncCreate(BaseModel):
 
 class ExchangeCodeRequest(BaseModel):
     code: str
+    state: str = ""
 
 
 # ── Routes ─────────────────────────────────────────────────────────────────────
@@ -53,7 +60,7 @@ async def sheets_status():
 
 @router.get("/sheets/auth-url")
 async def auth_url(
-    state: str = Query(default=""),
+    state: str = Query(default=""),   # ignored: we issue our own signed state
     org=Depends(get_current_org),
 ):
     """Return the Google OAuth consent page URL."""
@@ -63,8 +70,9 @@ async def auth_url(
             detail="Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
         )
     try:
-        url = get_auth_url(state=state)
-        return {"url": url}
+        signed = make_state(org.id)
+        url = get_auth_url(state=signed)
+        return {"url": url, "state": signed}
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
 
@@ -177,8 +185,11 @@ async def exchange_oauth_code(
     org=Depends(get_current_org),
 ):
     """Exchange a Google auth code for access + refresh tokens."""
+    if not check_state(request.state, org.id):
+        raise HTTPException(status_code=400,
+                            detail="This Google sign-in has expired or didn't start here. Please try connecting again.")
     try:
-        tokens = exchange_code(request.code)
+        tokens = await run_in_threadpool(exchange_code, request.code)
         return {"status": "ok", **tokens}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -191,7 +202,8 @@ async def create_sheet(
 ):
     """Create a brand-new Google Sheet and return its id + url."""
     try:
-        result = create_new_sheet(
+        result = await run_in_threadpool(
+            create_new_sheet,
             name=body.get("name", "Vela Export"),
             access_token=body["access_token"],
             refresh_token=body["refresh_token"],
@@ -218,11 +230,18 @@ async def create_sheet_sync(
     spreadsheet_id  = request.spreadsheet_id
     spreadsheet_url = None
 
+    try:   # check the query and schedule before we create anything in Google
+        validate_query(request.query_text)
+        validate_cron(request.cron_schedule)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
     # Auto-create a new sheet if no ID provided
     if not spreadsheet_id:
         sheet_name = request.spreadsheet_name or request.name
         try:
-            created = create_new_sheet(
+            created = await run_in_threadpool(
+                create_new_sheet,
                 name=sheet_name,
                 access_token=request.access_token,
                 refresh_token=request.refresh_token,
@@ -244,6 +263,12 @@ async def create_sheet_sync(
     }
     user_id = user.get("id") if user else None
     sync = create_sync(org.id, user_id, data)
+    try:
+        schedule_sync(sync)
+    except Exception:
+        pass
+    sync.pop("access_token", None)
+    sync.pop("refresh_token", None)
     return {"status": "success", "sync": sync}
 
 
@@ -275,24 +300,15 @@ async def run_sheet_sync(
     if not s:
         raise HTTPException(status_code=404, detail="Sync not found")
 
-    # We need the org's DB connection string to run the query
+    from dependencies import get_org_connection_string
+    db_url = get_org_connection_string(org)
+    if not db_url:
+        raise HTTPException(
+            status_code=422,
+            detail="There's no data to sync yet. Upload a file or connect a database on the Data page first.")
     try:
-        from models import SessionLocal
-        from models import Organisation
-        db = SessionLocal()
-        try:
-            db_org = db.query(Organisation).filter(Organisation.id == org.id).first()
-            db_url = db_org.db_connection_string if db_org else None
-        finally:
-            db.close()
-
-        if not db_url:
-            raise HTTPException(status_code=422, detail="No database connected for this organisation")
-
-        result = run_sync(sync_id, org.id, db_url)
+        result = await run_in_threadpool(run_sync, sync_id, org.id, db_url)
         return {"status": "success", **result}
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    # anything else is turned into a plain-language message by the app-wide error handler

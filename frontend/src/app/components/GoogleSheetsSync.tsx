@@ -41,7 +41,7 @@ interface GoogleTokens {
 // ── OAuth helpers ─────────────────────────────────────────────────────────────
 
 async function launchOAuthPopup(): Promise<GoogleTokens> {
-  const { url } = await api.get<{ url: string }>('/sheets/auth-url');
+  const { url, state: oauthState } = await api.get<{ url: string; state: string }>('/sheets/auth-url');
 
   return new Promise((resolve, reject) => {
     const width = 600, height = 700;
@@ -75,7 +75,7 @@ async function launchOAuthPopup(): Promise<GoogleTokens> {
       cleanup();
       try { popup.close(); } catch (_) {}
       try {
-        const tokens = await api.post<GoogleTokens>('/sheets/exchange-code', { code: data.code });
+        const tokens = await api.post<GoogleTokens>('/sheets/exchange-code', { code: data.code, state: oauthState });
         resolve(tokens);
       } catch (err: any) {
         reject(err);
@@ -127,6 +127,7 @@ function CreateSyncModal({ tokens, initialQuery, onCreated, onClose }: CreateSyn
   const [sheetName, setSheetName] = useState('Vela Data');
   const [spreadsheetId, setSpreadsheetId] = useState('');
   const [worksheetName, setWorksheetName] = useState('Vela Sync');
+  const [schedule, setSchedule] = useState('');
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -139,6 +140,7 @@ function CreateSyncModal({ tokens, initialQuery, onCreated, onClose }: CreateSyn
         worksheet_name: worksheetName.trim() || 'Vela Sync',
         access_token:  tokens.access_token,
         refresh_token: tokens.refresh_token,
+        cron_schedule: schedule || null,
       };
       if (sheetMode === 'new') {
         body.spreadsheet_name = sheetName.trim() || name.trim();
@@ -172,7 +174,7 @@ function CreateSyncModal({ tokens, initialQuery, onCreated, onClose }: CreateSyn
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">SQL / Natural Language Query *</label>
+            <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">SQL query (SELECT only) *</label>
             <textarea rows={3} value={query} onChange={e => setQuery(e.target.value)}
               placeholder="SELECT * FROM sales WHERE date >= date('now', '-30 days')"
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 outline-none resize-none font-mono" />
@@ -203,6 +205,17 @@ function CreateSyncModal({ tokens, initialQuery, onCreated, onClose }: CreateSyn
             <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Worksheet / Tab Name</label>
             <input value={worksheetName} onChange={e => setWorksheetName(e.target.value)} placeholder="Vela Sync"
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 outline-none" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Refresh automatically</label>
+            <select value={schedule} onChange={e => setSchedule(e.target.value)}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 outline-none bg-white">
+              <option value="">Only when I click Run</option>
+              <option value="0 * * * *">Every hour</option>
+              <option value="0 8 * * *">Every day at 08:00 (server time)</option>
+              <option value="0 8 * * 1">Every Monday at 08:00 (server time)</option>
+            </select>
           </div>
         </div>
 

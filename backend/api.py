@@ -106,6 +106,11 @@ async def lifespan(app: FastAPI):
 
     start_scheduler()
     refresh_jobs()
+    try:
+        from google_sheets import schedule_all_syncs
+        schedule_all_syncs()
+    except Exception as _e:
+        logger.warning(f"Could not restore scheduled sheet syncs: {_e}")
     ensure_context_tables()
     ensure_auth_tables()
     ensure_alert_tables()
