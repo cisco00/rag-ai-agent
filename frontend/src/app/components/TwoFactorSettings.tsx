@@ -22,6 +22,40 @@ import {
   Loader2,
 } from 'lucide-react';
 
+export function ChangePasswordCard() {
+  const [cur, setCur] = useState('');
+  const [next, setNext] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.post<any>('/auth/change-password', { current_password: cur, new_password: next });
+      setMsg({ ok: true, text: r?.message || 'Your password has been changed.' });
+      setCur(''); setNext('');
+    } catch (err: any) {
+      setMsg({ ok: false, text: err?.message || "We couldn't change your password. Please try again." });
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
+      <div className="flex items-center gap-2 font-bold text-slate-800"><KeyRound className="size-5" /> Change password</div>
+      <input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)}
+        placeholder="Current password" className="w-full rounded-xl border border-slate-200 px-4 py-3" required />
+      <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)}
+        placeholder="New password" className="w-full rounded-xl border border-slate-200 px-4 py-3" required />
+      {msg && <p className={msg.ok ? 'text-sm text-emerald-600' : 'text-sm text-red-600'}>{msg.text}</p>}
+      <button disabled={busy || !cur || !next}
+        className="w-full rounded-xl bg-slate-900 py-3 font-bold text-white disabled:opacity-60 flex items-center justify-center gap-2">
+        {busy && <Loader2 className="size-4 animate-spin" />} Update password
+      </button>
+    </form>
+  );
+}
+
 /* ─────────────────────── helpers ─────────────────────────────────────────── */
 
 function copyToClipboard(text: string) {

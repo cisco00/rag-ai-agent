@@ -30,7 +30,7 @@ import email_service
 from email_service import send_welcome_email, send_invite_email
 from schemas import (
     RegisterRequest, ConfigRequest, LoginRequest, RegisterUserRequest,
-    AcceptInviteRequest, InviteRequest, VerifyEmailRequest, ResendVerificationRequest, ForgotPasswordRequest, ResetPasswordRequest,
+    AcceptInviteRequest, InviteRequest, ChangePasswordRequest, VerifyEmailRequest, ResendVerificationRequest, ForgotPasswordRequest, ResetPasswordRequest,
     RefreshRequest
 )
 
@@ -302,6 +302,18 @@ async def reset_password_route(request: Request, payload: ResetPasswordRequest):
     except Exception as e:
         logger.error(f"Reset password failed: {e}")
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/change-password")
+@limiter.limit("5/minute")
+async def change_password_route(request: Request, payload: ChangePasswordRequest,
+                                user: dict = Depends(auth_module.get_current_user)):
+    """Change the signed-in user's password (needs the current one). Emails a notice."""
+    if payload.new_password == payload.current_password:
+        raise HTTPException(status_code=400, detail="Choose a new password that is different from your current one.")
+    await run_in_threadpool(auth_module.change_password, user["id"],
+                            payload.current_password, payload.new_password)
+    return {"message": "Your password has been changed."}
 
 
 @router.post("/verify-email")

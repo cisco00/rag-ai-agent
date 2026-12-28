@@ -43,8 +43,8 @@ def ensure_cloud_storage_tables() -> None:
             secret_key   TEXT     NOT NULL,
             path_prefix  TEXT     NOT NULL DEFAULT 'vela-exports/',
             is_active    INTEGER  NOT NULL DEFAULT 1,
-            created_at   TEXT     NOT NULL DEFAULT (datetime('now')),
-            updated_at   TEXT     NOT NULL DEFAULT (datetime('now'))
+            created_at   TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at   TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
     """
     ddl2 = f"""
@@ -56,7 +56,7 @@ def ensure_cloud_storage_tables() -> None:
             export_type  TEXT,
             status       TEXT     NOT NULL DEFAULT 'success',
             error_msg    TEXT,
-            created_at   TEXT     NOT NULL DEFAULT (datetime('now'))
+            created_at   TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
     """
     with admin_engine.begin() as conn:

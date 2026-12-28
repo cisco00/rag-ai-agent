@@ -58,4 +58,13 @@ with TestClient(api.app, raise_server_exceptions=False) as c:
     email_service.send_email = lambda *a, **k: False
     ri = c.post("/workspaces/org/invite", json={"email": "other@example.com", "role": "viewer"}, headers=h)
     out["invite_failed_flag"] = ri.json().get("email_sent")
+    # change password (signed in)
+    email_service.send_email = lambda to, subj, html, text=None, *a, **k: (sent.append((to, subj, html)) or True)
+    out["cp_wrong"] = c.post("/auth/change-password", json={"current_password": "nope", "new_password": pw}, headers=h).status_code
+    out["cp_same"] = c.post("/auth/change-password", json={"current_password": new_pw, "new_password": new_pw}, headers=h).status_code
+    out["cp_weak"] = c.post("/auth/change-password", json={"current_password": new_pw, "new_password": "abc"}, headers=h).status_code
+    n_before = len(mails("solo@example.com"))
+    out["cp_ok"] = c.post("/auth/change-password", json={"current_password": new_pw, "new_password": pw}, headers=h).status_code
+    out["cp_mail"] = len(mails("solo@example.com")) > n_before
+    out["cp_login"] = c.post("/auth/login", json={"email": "solo@example.com", "password": pw}).status_code
 print("RESULT=" + json.dumps(out))

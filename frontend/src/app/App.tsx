@@ -57,6 +57,7 @@ const QueryTemplatesLibrary = lazy_(() => import('./components/QueryTemplatesLib
 const GoogleSheetsSync    = lazy_(() => import('./components/GoogleSheetsSync'),   'GoogleSheetsSync');
 const SchemaDiagram       = lazy_(() => import('./components/SchemaDiagram'),      'SchemaDiagram');
 const TwoFactorSettings   = lazy_(() => import('./components/TwoFactorSettings'),  'TwoFactorSettings');
+const ChangePasswordCard  = lazy_(() => import('./components/TwoFactorSettings'),  'ChangePasswordCard');
 const DataPermissions     = lazy_(() => import('./components/DataPermissions'),    'DataPermissions');
 const DataCatalog         = lazy_(() => import('./components/DataCatalog'),        'DataCatalog');
 const AuditTrail          = lazy_(() => import('./components/AuditTrail'),         'AuditTrail');
@@ -668,6 +669,7 @@ export default function App() {
           {currentView === 'security' && (
             <div className="p-8 max-w-2xl mx-auto">
               <TwoFactorSettings />
+              <ChangePasswordCard />
             </div>
           )}
           {currentView === 'catalog' && <DataCatalog onNavigate={(view) => setCurrentView(view as any)} onAsk={(q) => { setInitialQuery(q); setCurrentView('query'); }} />}

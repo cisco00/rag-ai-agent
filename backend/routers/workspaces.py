@@ -220,7 +220,9 @@ async def create_org(
         raise
     except Exception as exc:
         logger.error(f"create_org failed: {exc}")
-        raise HTTPException(status_code=500, detail=str(exc))
+        low = str(exc).lower()
+        code = 409 if ("already exists" in low or "unique" in low or "duplicate" in low) else 500
+        raise HTTPException(status_code=code, detail=str(exc))
 
 
 # ── Org member management ──────────────────────────────────────────────────────

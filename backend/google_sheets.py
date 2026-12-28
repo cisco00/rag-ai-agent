@@ -71,8 +71,8 @@ def ensure_sheets_tables() -> None:
             last_run_status TEXT,
             last_row_count INTEGER,
             is_active      INTEGER  NOT NULL DEFAULT 1,
-            created_at     TEXT     NOT NULL DEFAULT (datetime('now')),
-            updated_at     TEXT     NOT NULL DEFAULT (datetime('now'))
+            created_at     TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at     TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
     """
     with admin_engine.begin() as conn:

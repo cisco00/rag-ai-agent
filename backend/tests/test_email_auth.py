@@ -46,3 +46,8 @@ def test_invite_links_match_frontend_and_failures_reported(res):
 
 def test_weak_password_does_not_burn_invite(res):
     assert res["invite_weak"] == 400 and res["invite_ok"] == 200
+
+
+def test_change_password_route(res):
+    assert res["cp_wrong"] == 401 and res["cp_same"] == 400 and res["cp_weak"] == 400
+    assert res["cp_ok"] == 200 and res["cp_mail"] is True and res["cp_login"] == 200

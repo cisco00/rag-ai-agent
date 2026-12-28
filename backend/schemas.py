@@ -48,6 +48,10 @@ class AcceptInviteRequest(BaseModel):
     password: str
     display_name: Optional[str] = None
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
 class VerifyEmailRequest(BaseModel):
     token: str
 
