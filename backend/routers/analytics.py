@@ -1,3 +1,4 @@
+import os
 """
 routers/analytics.py — Data analytics, forecasting, and anomaly detection.
 """
@@ -425,59 +426,100 @@ async def get_insights(request: InsightRequest, org=Depends(get_current_org),
         return {"insights": []}
 
 
+_SUGGESTION_CACHE: dict = {}          # schema fingerprint -> (time, [questions])
+_SUGGESTION_TTL = 6 * 3600
+_SUGGESTION_TIMEOUT = float(os.getenv("SUGGESTIONS_TIMEOUT", "25"))
+
+
+def _parse_suggestions(content: str) -> list:
+    """Pull up to 4 questions out of whatever the model returned (JSON, fenced JSON, or a plain list)."""
+    import re
+    from utils import clean_llm_json_content
+    text = content or ""
+    try:
+        data = json.loads(clean_llm_json_content(text))
+        qs = data.get("queries", []) if isinstance(data, dict) else data
+        if isinstance(qs, list):
+            return [str(q).strip() for q in qs if str(q).strip()][:4]
+    except Exception:
+        pass
+    m = re.search(r"\[(.*?)\]", text, re.S)           # a JSON list buried in other text
+    if m:
+        try:
+            qs = json.loads("[" + m.group(1) + "]")
+            return [str(q).strip() for q in qs if str(q).strip()][:4]
+        except Exception:
+            pass
+    quoted = re.findall(r'"([^"\n]{15,200}\?)"', text)  # quoted questions in a cut-off reply
+    if quoted:
+        return quoted[:4]
+    lines = [re.sub(r"^[\s\-*\d.)]+", "", l).strip() for l in text.splitlines()]
+    return [l for l in lines if l.endswith("?") and len(l) > 15][:4]
+
+
+def _fallback_suggestions(schema_summary: str) -> list:
+    """Generic starters built from table names, so the box is never empty when the model is slow."""
+    import re
+    tables = re.findall(r"(?im)^\s*(?:table[:\s]+)?[\"`]?([A-Za-z_][\w]{2,40})[\"`]?\s*(?:\(|:|$)", schema_summary or "")
+    names = [t for t in dict.fromkeys(tables) if t.lower() not in ("table", "schema", "columns", "column")][:2]
+    qs = []
+    for t in names:
+        pretty = t.replace("_", " ")
+        qs += [f"How many records are in {pretty}?", f"Show me the main trends in {pretty}."]
+    return qs[:4] or ["What does my data contain?", "Show me a summary of my data."]
+
+
 @router.get("/analytics/suggested-queries", response_model=SuggestQueriesResponse)
 async def get_suggested_queries(org=Depends(get_current_org)):
-    """Generate suggested analytical queries based on the database schema."""
+    """Suggest questions to ask. Cached per data set and never makes the page wait long."""
+    import hashlib, time, asyncio
     try:
         conn_str = get_org_connection_string(org)
         if not conn_str:
             return SuggestQueriesResponse(queries=[])
-            
         schema_summary = get_cached_schema_summary(conn_str)
         if not schema_summary:
-             return SuggestQueriesResponse(queries=[])
+            return SuggestQueriesResponse(queries=[])
+
+        fp = hashlib.sha256(f"{org.id}|{schema_summary}".encode()).hexdigest()
+        hit = _SUGGESTION_CACHE.get(fp)
+        if hit and time.time() - hit[0] < _SUGGESTION_TTL:
+            return SuggestQueriesResponse(queries=hit[1])
 
         from config import get_agent_config
         from llm_client import get_llm_client
-        
         config = get_agent_config()
         try:
             client = get_llm_client(config.model_provider, config)
         except Exception as e:
             logger.error(f"Failed to initialize LLM for suggestions: {e}")
-            return SuggestQueriesResponse(queries=[])
+            return SuggestQueriesResponse(queries=_fallback_suggestions(schema_summary))
 
         prompt = (
             "You are a Senior Data Analyst. Based on the following database schema, "
             "generate exactly 4 distinct, insightful, and relevant analytical questions "
             "that a business executive would want to ask about this data.\n\n"
-            f"SCHEMA:\n{schema_summary}\n\n"
+            f"SCHEMA:\n{schema_summary[:6000]}\n\n"
             "Output ONLY a valid JSON object with a single key 'queries' containing a list of 4 strings. "
             "Do not include markdown formatting or any other text.\n"
             'Example: {"queries": ["What are the top 5 products by revenue?", "Show me sales trends over time.", ...]}'
         )
-
-        messages = [{"role": "user", "content": prompt}]
-        # Offload blocking LLM network call
-        response = await run_in_threadpool(
-            client.chat_completion,
-            model=config.model_name,
-            messages=messages,
-            max_tokens=300
-        )
-        
-        content = response.choices[0].message.content
         try:
-            from utils import clean_llm_json_content
-            data = json.loads(clean_llm_json_content(content))
-            queries = data.get("queries", [])
-            if not isinstance(queries, list):
-                 queries = []
-            queries = [str(q) for q in queries][:4]
-        except json.JSONDecodeError:
-            logger.error(f"Failed to parse LLM suggestions: {content}")
-            queries = []
-            
+            response = await asyncio.wait_for(
+                run_in_threadpool(client.chat_completion, model=config.model_name,
+                                  messages=[{"role": "user", "content": prompt}], max_tokens=1200),
+                timeout=_SUGGESTION_TIMEOUT)
+            queries = _parse_suggestions(response.choices[0].message.content)
+        except asyncio.TimeoutError:
+            logger.warning("Suggested questions: the AI took longer than %ss; using starter questions", _SUGGESTION_TIMEOUT)
+            return SuggestQueriesResponse(queries=_fallback_suggestions(schema_summary))
+        if not queries:
+            logger.warning("Suggested questions: could not read the AI's reply; using starter questions")
+            return SuggestQueriesResponse(queries=_fallback_suggestions(schema_summary))
+
+        _SUGGESTION_CACHE[fp] = (time.time(), queries)
+        if len(_SUGGESTION_CACHE) > 200:
+            _SUGGESTION_CACHE.pop(next(iter(_SUGGESTION_CACHE)))
         return SuggestQueriesResponse(queries=queries)
 
     except Exception as e:
