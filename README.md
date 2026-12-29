@@ -294,6 +294,7 @@ rag-ai-agent/
 | `ENCRYPTION_KEY` | ✅ | Fernet key for encrypting stored credentials |
 | `DATABASE_URL` | — | Postgres admin DB (SQLite used automatically for local dev) |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | — | Required for alert emails and scheduled reports |
+| `BACKUP_S3_BUCKET` / `BACKUP_S3_KEY_ID` / `BACKUP_S3_SECRET` | — | Off-server backup of uploaded data files (Backblaze B2, R2, S3, MinIO). Also set `BACKUP_S3_ENDPOINT` (e.g. `https://s3.us-west-004.backblazeb2.com`) and `BACKUP_S3_REGION`. Needs `ENCRYPTION_KEY`; copies are compressed and encrypted. Optional: `BACKUP_S3_PREFIX`, `BACKUP_MAX_MB` (default 100) |
 | `ACCESS_TOKEN_TTL_MINUTES` | — | JWT access token lifetime (default: `480`) |
 | `REFRESH_TOKEN_TTL_DAYS` | — | Refresh token lifetime (default: `30`) |
 | `LANGFUSE_PUBLIC_KEY` | — | Optional LLM observability via Langfuse |

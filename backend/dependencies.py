@@ -88,6 +88,18 @@ def get_org_connection_string(org, prefer_file_db: bool = True) -> Optional[str]
                     FILE_DB_CACHE[org.api_key] = conn_str
                 return conn_str
 
+    if prefer_file_db:
+        # the disk may have been wiped by a redeploy: bring the file back from the off-server backup
+        try:
+            import file_backup
+            restored = file_backup.restore_if_missing(org.api_key)
+            if restored:
+                conn_str = f"sqlite:///{restored}"
+                with FILE_DB_CACHE_LOCK:
+                    FILE_DB_CACHE[org.api_key] = conn_str
+                return conn_str
+        except Exception:
+            pass
     return org.db_connection_string
 
 

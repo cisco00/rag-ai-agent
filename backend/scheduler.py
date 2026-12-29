@@ -46,6 +46,12 @@ def start_scheduler():
                               id="goal_checks_daily", replace_existing=True, misfire_grace_time=3600)
         except Exception as exc:
             logger.warning("Could not schedule daily goal checks: %s", exc)
+        try:
+            import file_backup
+            scheduler.add_job(file_backup.backup_all, 'cron', hour=3, minute=30,
+                              id="file_backup_daily", replace_existing=True, misfire_grace_time=3600)
+        except Exception as exc:
+            logger.warning("Could not schedule daily file backup: %s", exc)
         logger.info("Scheduler started")
 
 def shutdown_scheduler():

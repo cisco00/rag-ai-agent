@@ -537,6 +537,24 @@ def _resolve_import_target(org, destination: Optional[str], consent: bool = Fals
     return conn, True
 
 
+@router.get("/file-backup/status")
+async def file_backup_status(org=Depends(get_current_org), user=Depends(require_permission("WRITE_DATA"))):
+    """Is the off-server backup of uploaded files switched on, and is it working?"""
+    import file_backup
+    return file_backup.status()
+
+
+@router.post("/file-backup/run")
+async def file_backup_run(org=Depends(get_current_org), user=Depends(require_permission("WRITE_DATA"))):
+    """Back up this organization's uploaded data now."""
+    import file_backup
+    from fastapi.concurrency import run_in_threadpool
+    if not file_backup.enabled():
+        raise HTTPException(status_code=400, detail="Off-server backup isn't set up on this server yet.")
+    ok = await run_in_threadpool(file_backup.backup_org_file, org.api_key)
+    return {"backed_up": ok}
+
+
 @router.get("/import/destinations")
 async def import_destinations(org=Depends(get_current_org)):
     """Tell the UI which save destinations exist (the connected DB is opt-in per upload)."""
@@ -645,6 +663,9 @@ async def import_file_to_database(
                 final_table = result['table_name']
                 # Kick off AI column description generation in the background
                 _enqueue_column_descriptions(background_tasks, org.id, final_table, target_conn)
+                if is_platform:
+                    import file_backup
+                    background_tasks.add_task(file_backup.backup_org_file, org.api_key)
                 res_data = {
                     "status": "success",
                     "message": f"File '{filename}' imported successfully",
@@ -816,6 +837,9 @@ async def import_multiple_files(
                     if result['success']:
                         invalidate_schema_cache(target_conn)
                         _enqueue_column_descriptions(background_tasks, org.id, result['table_name'], target_conn)
+                        if is_platform:
+                            import file_backup
+                            background_tasks.add_task(file_backup.backup_org_file, org.api_key)
                         file_result["status"] = "success"
                         file_result["table_name"] = result['table_name']
                         file_result["rows_imported"] = result['rows_imported']
