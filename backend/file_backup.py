@@ -56,9 +56,14 @@ def _client():
     import boto3
     from botocore.config import Config
     c = _cfg()
-    kw = dict(aws_access_key_id=c["key_id"], aws_secret_access_key=c["secret"], region_name=c["region"],
-              config=Config(signature_version="s3v4", retries={"max_attempts": 3},
-                            connect_timeout=10, read_timeout=60))
+    opts = dict(signature_version="s3v4", retries={"max_attempts": 3}, connect_timeout=10, read_timeout=60)
+    try:
+        # boto3 >= 1.36 adds checksum headers that Backblaze B2, R2 and MinIO reject; only send when required
+        cfg = Config(request_checksum_calculation="when_required",
+                     response_checksum_validation="when_required", **opts)
+    except TypeError:          # older botocore doesn't know these options (and doesn't send the headers)
+        cfg = Config(**opts)
+    kw = dict(aws_access_key_id=c["key_id"], aws_secret_access_key=c["secret"], region_name=c["region"], config=cfg)
     if c["endpoint"]:
         kw["endpoint_url"] = c["endpoint"]
     return boto3.client("s3", **kw)
@@ -68,6 +73,54 @@ def _fernet():
     from cryptography.fernet import Fernet
     from config import get_security_config
     return Fernet(get_security_config().encryption_key.encode())
+
+
+def _describe(e: Exception) -> str:
+    """Short, secret-free description of a storage error (provider code + message)."""
+    resp = getattr(e, "response", None) or {}
+    err = resp.get("Error", {}) if isinstance(resp, dict) else {}
+    if err.get("Code"):
+        return f"{err['Code']}: {str(err.get('Message', ''))[:140]}"
+    return f"{type(e).__name__}: {str(e)[:140]}"
+
+
+def missing_settings() -> list:
+    c = _cfg()
+    out = [n for n, v in (("BACKUP_S3_BUCKET", c["bucket"]), ("BACKUP_S3_KEY_ID", c["key_id"]),
+                          ("BACKUP_S3_SECRET", c["secret"])) if not v]
+    if not os.getenv("ENCRYPTION_KEY"):
+        out.append("ENCRYPTION_KEY")
+    return out
+
+
+def diagnose(client=None) -> dict:
+    """Try a tiny write, read and delete in the bucket and say in plain words what is wrong, if anything."""
+    miss = missing_settings()
+    if miss:
+        return {"ok": False, "problem": "These variables are not set on the server: " + ", ".join(miss) + "."}
+    c = _cfg()
+    key = f"{c['prefix']}connection-test.txt"
+    try:
+        cl = client or _client()
+        cl.put_object(Bucket=c["bucket"], Key=key, Body=b"ok")
+        cl.get_object(Bucket=c["bucket"], Key=key)["Body"].read()
+        cl.delete_object(Bucket=c["bucket"], Key=key)
+        return {"ok": True, "problem": None}
+    except Exception as e:
+        d = _describe(e)
+        code = d.split(":")[0]
+        hints = {
+            "InvalidAccessKeyId": "The key ID isn't recognised. Check BACKUP_S3_KEY_ID is the Backblaze keyID (not the key name).",
+            "SignatureDoesNotMatch": "The secret doesn't match the key ID, or the region doesn't match the endpoint. Check BACKUP_S3_SECRET and BACKUP_S3_REGION.",
+            "AccessDenied": "The key isn't allowed to write to this bucket. Create a key with read and write access to this bucket.",
+            "NoSuchBucket": "The bucket name wasn't found for this key. Check BACKUP_S3_BUCKET and that the key isn't limited to another bucket.",
+            "InvalidBucketName": "The bucket name isn't valid. Check BACKUP_S3_BUCKET.",
+        }
+        if "EndpointConnection" in d or "Could not connect" in d or "Invalid endpoint" in d or "InvalidURL" in d:
+            hint = "The server can't reach the endpoint. Check BACKUP_S3_ENDPOINT starts with https:// and matches your bucket's region."
+        else:
+            hint = hints.get(code, "The storage provider refused the request.")
+        return {"ok": False, "problem": hint, "detail": d}
 
 
 def _object_key(file_name: str) -> str:
@@ -104,9 +157,9 @@ def backup_path(path: str, client=None) -> bool:
         _status["last_ok"] = time.time()
         return True
     except Exception as e:
-        _status["last_error"] = f"{type(e).__name__}: {str(e)[:160]}"
+        _status["last_error"] = _describe(e)
         _status["files"][name] = "error"
-        logger.warning("File backup failed for %s: %s", name[:12], type(e).__name__)
+        logger.warning("File backup failed for %s: %s", name[:12], _status["last_error"])
         return False
     finally:
         if tmp and os.path.exists(tmp):
@@ -162,6 +215,7 @@ def status() -> dict:
     c = _cfg()
     return {
         "enabled": enabled(),
+        "missing_settings": missing_settings(),
         "bucket": c["bucket"] or None,
         "endpoint": c["endpoint"],
         "last_success": _status["last_ok"],

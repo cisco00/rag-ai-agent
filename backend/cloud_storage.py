@@ -142,6 +142,16 @@ def delete_storage_config(org_id: int) -> bool:
 
 # ── S3 client ─────────────────────────────────────────────────────────────────
 
+def _boto_config():
+    from botocore.config import Config as BotoConfig
+    opts = dict(retries={"max_attempts": 3, "mode": "adaptive"}, signature_version="s3v4")
+    try:   # boto3 >= 1.36 sends checksum headers that Backblaze B2 / R2 / MinIO reject
+        return BotoConfig(request_checksum_calculation="when_required",
+                          response_checksum_validation="when_required", **opts)
+    except TypeError:
+        return BotoConfig(**opts)
+
+
 def _get_s3_client(cfg: dict):
     """
     Build a boto3 S3 client from a storage config.
@@ -159,10 +169,7 @@ def _get_s3_client(cfg: dict):
     kwargs = {
         "aws_access_key_id":     cfg["access_key"],
         "aws_secret_access_key": cfg["secret_key"],
-        "config": BotoConfig(
-            retries={"max_attempts": 3, "mode": "adaptive"},
-            signature_version="s3v4",
-        ),
+        "config": _boto_config(),
     }
 
     if cfg.get("region"):

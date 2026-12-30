@@ -544,6 +544,14 @@ async def file_backup_status(org=Depends(get_current_org), user=Depends(require_
     return file_backup.status()
 
 
+@router.post("/file-backup/test")
+async def file_backup_test(org=Depends(get_current_org), user=Depends(require_permission("WRITE_DATA"))):
+    """Check the backup bucket settings with a tiny test file and explain any problem in plain words."""
+    import file_backup
+    from fastapi.concurrency import run_in_threadpool
+    return await run_in_threadpool(file_backup.diagnose)
+
+
 @router.post("/file-backup/run")
 async def file_backup_run(org=Depends(get_current_org), user=Depends(require_permission("WRITE_DATA"))):
     """Back up this organization's uploaded data now."""
