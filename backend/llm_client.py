@@ -15,6 +15,7 @@ application is completely provider-agnostic.
 
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any, Optional
+import time
 import json
 import logging
 import os
@@ -152,6 +153,15 @@ class CompletionResponse:
     #: Token usage (object with prompt_tokens / completion_tokens / total_tokens)
     #: when the provider reports it — used for cost budgets.
     usage: Optional[Any] = None
+
+    def __post_init__(self):
+        # every completed model call proves the provider is reachable right now
+        global LAST_LLM_OK
+        LAST_LLM_OK = time.time()
+
+
+#: epoch seconds of the last successful model response (read by /system/connectivity)
+LAST_LLM_OK: float = 0.0
 
 
 def _usage(prompt: int = 0, completion: int = 0) -> Any:

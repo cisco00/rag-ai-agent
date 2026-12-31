@@ -101,7 +101,7 @@ async def check_connectivity(org=Depends(get_current_org)):
         "https://connectivitycheck.gstatic.com/generate_204",
     ]
 
-    async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
         # Internet probe — try each URL until one succeeds
         for _url in _INTERNET_PROBES:
             try:
@@ -114,12 +114,23 @@ async def check_connectivity(org=Depends(get_current_org)):
 
         # LLM provider probe
         if internet:
+            # A model call that succeeded in the last 10 minutes proves the provider is reachable;
+            # a slow HEAD probe from a busy server must not raise a false "Google is unreachable".
             try:
-                r2 = await client.head(llm_host)
-                llm = r2.status_code < 600
-            except Exception as exc:
-                llm = False
-                err = str(exc)
+                import time as _t, llm_client as _lc
+                if _t.time() - _lc.LAST_LLM_OK < 600:
+                    llm = True
+            except Exception:
+                pass
+            for _attempt in range(0 if llm else 2):
+                try:
+                    r2 = await client.head(llm_host)
+                    llm = r2.status_code < 600
+                    err = None if llm else err
+                    break
+                except Exception as exc:
+                    llm = False
+                    err = str(exc)
 
     return {
         "internet":     internet,
