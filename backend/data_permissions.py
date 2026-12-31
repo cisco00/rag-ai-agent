@@ -25,6 +25,7 @@ The enforcement layer (apply_permissions) is called from the /query and
 is returned to the client.
 """
 
+from admin_sql import last_insert_id
 import logging
 import re
 from typing import Optional
@@ -168,7 +169,7 @@ def create_rule(
                 "ca": column_action, "rf": row_filter, "desc": description,
             },
         )
-        new_id = result.lastrowid
+        new_id = last_insert_id(conn, result)
     return get_rule(new_id, org_id)
 
 

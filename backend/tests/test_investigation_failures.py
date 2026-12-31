@@ -73,3 +73,21 @@ def test_completion_response_carries_usage():
     r = CompletionResponse(choices=[], usage=_usage(10, 5))
     assert r.usage.total_tokens == 15
     assert CompletionResponse(choices=[]).usage is None
+
+
+def test_last_insert_id_works_without_lastrowid():
+    """PostgreSQL cursors have no lastrowid; the helper must fall back to lastval()."""
+    from admin_sql import last_insert_id
+
+    class NoRowId:
+        @property
+        def lastrowid(self):
+            raise AttributeError("'Cursor' object has no attribute 'lastrowid'")
+
+    class Conn:
+        def execute(self, stmt):
+            assert "lastval" in str(stmt)
+            return MagicMock(scalar=lambda: 42)
+
+    assert last_insert_id(Conn(), NoRowId()) == 42
+    assert last_insert_id(Conn(), MagicMock(lastrowid=7)) == 7

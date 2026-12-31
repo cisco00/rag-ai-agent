@@ -227,9 +227,11 @@ def _insert_step(db, inv_id: str, step_number: int, sub_question: str, reasoning
             (investigation_id, step_number, sub_question, reasoning, status, created_at)
         VALUES
             (:iid, :sn, :sq, :r, 'running', :now)
+        RETURNING id
     """), {"iid": inv_id, "sn": step_number, "sq": sub_question, "r": reasoning, "now": _now()})
+    step_id = result.scalar()      # `lastrowid` does not exist on PostgreSQL
     db.commit()
-    return result.lastrowid
+    return step_id
 
 
 def _update_step(db, step_id: int, **kwargs) -> None:

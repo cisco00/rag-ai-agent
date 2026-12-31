@@ -418,7 +418,8 @@ def _backfill_personal_workspaces(conn):
                 """), {"name": f"{name}'s Workspace", "uid": u["id"], "now": now})
                 # Try to get the workspace id
                 try:
-                    ws_id = result.lastrowid
+                    from admin_sql import last_insert_id
+                    ws_id = last_insert_id(conn, result)
                 except Exception:
                     ws_id = conn.execute(text(
                         "SELECT id FROM workspaces WHERE owner_user_id=:uid AND type='personal'"

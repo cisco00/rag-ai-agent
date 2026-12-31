@@ -120,3 +120,18 @@ def portable_ddl(sql: str, engine=None) -> str:
     sql = re.sub(r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT", "SERIAL PRIMARY KEY", sql, flags=re.I)
     sql = re.sub(r"\bDATETIME\b", "TIMESTAMP", sql, flags=re.I)
     return sql
+
+
+def last_insert_id(conn, result) -> Optional[int]:
+    """Id of the row just inserted with *conn*. Call it inside the same transaction, before commit.
+
+    `result.lastrowid` only exists on SQLite; on PostgreSQL (psycopg) it raises AttributeError, which made
+    every insert that relied on it fail on Railway/Neon.
+    """
+    try:
+        v = result.lastrowid
+        if v:
+            return int(v)
+    except Exception:
+        pass
+    return conn.execute(text("SELECT lastval()")).scalar()

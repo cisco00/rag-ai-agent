@@ -136,6 +136,7 @@ class RecommendationsEngine:
                 VALUES
                     (:org_id, :source, :source_id, :action, :rationale, :priority,
                      'new', :business_impact, :now, :now)
+                RETURNING id
             """), {
                 "org_id": self.org_id,
                 "source": source,
@@ -146,8 +147,8 @@ class RecommendationsEngine:
                 "business_impact": business_impact,
                 "now": now,
             })
+            rec_id = result.scalar()      # `lastrowid` does not exist on PostgreSQL
             db.commit()
-            rec_id = result.lastrowid
 
         return self._get_by_id(rec_id) or {}
 

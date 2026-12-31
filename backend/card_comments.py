@@ -12,13 +12,14 @@ from typing import Optional
 
 from sqlalchemy import text
 from models import admin_engine
+from admin_sql import last_insert_id
 
 
 # ── DDL ───────────────────────────────────────────────────────────────────────
 
 def ensure_comment_tables() -> None:
     with admin_engine.begin() as conn:
-        from admin_sql import serial_pk
+        from admin_sql import last_insert_id, serial_pk
         conn.execute(text(f"""
             CREATE TABLE IF NOT EXISTS card_comments (
                 id          {serial_pk(admin_engine)},
@@ -88,7 +89,7 @@ def create_comment(
                 "mentions": mentions_json, "now": now,
             },
         )
-        new_id = result.lastrowid
+        new_id = last_insert_id(conn, result)
         row = conn.execute(text("SELECT * FROM card_comments WHERE id = :id"), {"id": new_id}).fetchone()
     return _row(row)
 
