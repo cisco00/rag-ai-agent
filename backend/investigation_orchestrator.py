@@ -468,6 +468,8 @@ class InvestigationOrchestrator:
 
         # --- Step C: execute steps ---
         completed_steps: List[Dict] = []
+        data_steps = 0            # steps that actually returned data
+        last_step_error = ""
         replan_cycles = 0
 
         for step_index, step_plan in enumerate(plan[:MAX_STEPS]):
@@ -495,6 +497,11 @@ class InvestigationOrchestrator:
 
             # Execute the sub-question via AnalyticsAgent
             step_result = self._execute_step(sub_question, completed_steps)
+
+            if step_result.get("status") == "error" or not (step_result.get("text") or "").strip():
+                last_step_error = (step_result.get("text") or "no answer returned")[:300]
+            else:
+                data_steps += 1
 
             # Extract what we learned
             finding = self._evaluate_step(sub_question, step_result, completed_steps)
@@ -536,6 +543,18 @@ class InvestigationOrchestrator:
                     plan[step_index + 1:] = decision["updated_steps"][:MAX_STEPS - len(completed_steps)]
                     replan_cycles += 1
                     self._emit({"type": "replanned", "remaining_steps": len(plan) - step_index - 1})
+
+        # If no step produced anything, a "report" would be made up from nothing
+        # (this produced "no investigation steps were provided" reports). Fail clearly.
+        if data_steps == 0:
+            reason = last_step_error or (
+                "The investigation stopped before running any step "
+                f"(tokens used: {self._tokens_used}, time limit {INVESTIGATION_TIMEOUT_S}s)."
+            )
+            raise RuntimeError(
+                "The investigation could not get any data from your database. "
+                f"Last problem: {reason}"
+            )
 
         # --- Step D: synthesise findings ---
         self._emit({"type": "progress", "stage": "synthesising"})
@@ -625,8 +644,19 @@ class InvestigationOrchestrator:
         raw = self._llm(messages, max_tokens=1500)
         parsed = _parse_json(raw)
 
-        if parsed and isinstance(parsed.get("steps"), list) and parsed["steps"]:
-            return parsed["steps"]
+        if isinstance(parsed, dict) and isinstance(parsed.get("steps"), list):
+            steps = []
+            for st in parsed["steps"]:
+                if isinstance(st, str) and st.strip():
+                    steps.append({"sub_question": st.strip(), "reasoning": "", "priority": len(steps) + 1})
+                elif isinstance(st, dict):
+                    sq = st.get("sub_question") or st.get("question") or st.get("step")
+                    if isinstance(sq, str) and sq.strip():
+                        steps.append({"sub_question": sq.strip(),
+                                      "reasoning": st.get("reasoning", "") or "",
+                                      "priority": st.get("priority", len(steps) + 1)})
+            if steps:
+                return steps
 
         # Fallback: treat the question as a single step
         logger.warning("Plan generation returned unexpected format — using fallback single-step plan")
@@ -651,10 +681,14 @@ class InvestigationOrchestrator:
 
             # Assemble enriched prompt (runs synchronously here)
             try:
+                from config import get_agent_config
                 loop = asyncio.new_event_loop()
                 enriched_prompt = loop.run_until_complete(
                     assemble_context(
-                        base_prompt="",
+                        # Must be the agent's own system prompt (tool-use and SQL rules):
+                        # the enriched text REPLACES it, so an empty base left the agent
+                        # with only business-glossary text and no instructions.
+                        base_prompt=get_agent_config().system_prompt,
                         org_id=self.org_id,
                         user_id=self.user_id or 0,
                         conn_str=self.conn_str,

@@ -149,6 +149,16 @@ class CompletionChoice:
 @dataclass
 class CompletionResponse:
     choices: List[CompletionChoice]
+    #: Token usage (object with prompt_tokens / completion_tokens / total_tokens)
+    #: when the provider reports it — used for cost budgets.
+    usage: Optional[Any] = None
+
+
+def _usage(prompt: int = 0, completion: int = 0) -> Any:
+    from types import SimpleNamespace
+    prompt, completion = int(prompt or 0), int(completion or 0)
+    return SimpleNamespace(prompt_tokens=prompt, completion_tokens=completion,
+                           total_tokens=prompt + completion)
 
 
 # ---------------------------------------------------------------------------
@@ -241,7 +251,7 @@ class OpenAIClientWrapper(LLMClient):
                 content=response.choices[0].message.content or "",
                 tool_calls=tool_calls if tool_calls else None,
             ))
-        ])
+        ], usage=_usage(response.usage.prompt_tokens, response.usage.completion_tokens) if response.usage else None)
 
     def _parse_tool_calls(self, raw_calls) -> List[ToolCall]:
         result = []
@@ -332,7 +342,7 @@ class AzureOpenAIClientWrapper(LLMClient):
                 content=response.choices[0].message.content or "",
                 tool_calls=tool_calls if tool_calls else None,
             ))
-        ])
+        ], usage=_usage(response.usage.prompt_tokens, response.usage.completion_tokens) if response.usage else None)
 
     def _parse_tool_calls(self, raw_calls) -> List[ToolCall]:
         result = []
@@ -487,7 +497,7 @@ class AnthropicClientWrapper(LLMClient):
                 content=content_text,
                 tool_calls=tool_calls if tool_calls else None,
             ))
-        ])
+        ], usage=_usage(getattr(response.usage, 'input_tokens', 0), getattr(response.usage, 'output_tokens', 0)) if getattr(response, 'usage', None) else None)
 
 
 # ---------------------------------------------------------------------------
@@ -787,7 +797,7 @@ class GoogleGeminiClient(LLMClient):
                 content=content_text,
                 tool_calls=tool_calls if tool_calls else None,
             ))
-        ])
+        ], usage=_usage(getattr(getattr(response, 'usage_metadata', None), 'prompt_token_count', 0), getattr(getattr(response, 'usage_metadata', None), 'candidates_token_count', 0)) if getattr(response, 'usage_metadata', None) else None)
 
 
 # ---------------------------------------------------------------------------
