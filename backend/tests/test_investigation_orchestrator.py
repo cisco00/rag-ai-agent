@@ -36,7 +36,9 @@ def _make_orc(**kwargs):
         schema_summary="table: sales (date, revenue)",
     )
     defaults.update(kwargs)
-    return InvestigationOrchestrator(**defaults)
+    orc = InvestigationOrchestrator(**defaults)
+    orc._precheck = lambda: None      # no real database in unit tests
+    return orc
 
 
 # ---------------------------------------------------------------------------

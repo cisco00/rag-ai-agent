@@ -754,6 +754,8 @@ class AnalyticsAgent:
                 "visualization":        viz_data,
                 "status":               "success",
                 "sql_query":            result.sql_query,
+                # rows of the last query (capped); callers must apply data permissions
+                "last_result_rows":     (result.last_result_rows or None) and list(result.last_result_rows)[:500],
                 "confidence":           result.confidence,
                 "confidence_reasoning": result.confidence_reasoning,
                 "thinking_process":     result.thinking_process,

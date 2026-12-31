@@ -3,6 +3,7 @@ import {
   Search, Play, RefreshCcw, ChevronDown, ChevronRight,
   CheckCircle, XCircle, Loader2, AlertTriangle, FlaskConical,
   ListChecks, Lightbulb, ChevronLeft, Trash2, RotateCcw, Clock,
+  Download, Share2, CalendarClock, Sparkles,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 
@@ -40,6 +41,9 @@ function RecommendationItem({ r }: { r: ListItem }) {
         {typeof o.rationale === 'string' && o.rationale && (
           <span className="block text-sm text-gray-700 mt-0.5">{o.rationale}</span>
         )}
+        {o.evidence_step != null && (
+          <span className="block text-xs text-gray-600 mt-0.5">Based on step #{String(o.evidence_step)}</span>
+        )}
       </>
     );
   }
@@ -73,6 +77,9 @@ interface Investigation {
   business_impact?: ListItem;
   recommendations?: ListItem[];
   confidence?: string;
+  evidence?: { steps_total?: number; steps_ok?: number; steps_failed?: number; unsupported?: string[]; reason?: string; partial?: boolean };
+  follow_ups?: string[];
+  plan?: { sub_question: string }[];
   steps?: InvStep[];
   step_count?: number;
   created_at: string;
@@ -170,12 +177,33 @@ function InvestigationDetail({
   onBack,
   onDelete,
   onRetry,
+  onAsk,
 }: {
   inv: Investigation;
   onBack: () => void;
   onDelete: (id: string) => void;
   onRetry: (id: string) => Promise<boolean>;
+  onAsk: (q: string) => void;
 }) {
+  const [shareMsg, setShareMsg] = useState('');
+  const download = async (format: 'pdf' | 'md') => {
+    try {
+      const blob = await api.getBlob(`/investigations/${inv.id}/export?format=${format}`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `vela-investigation.${format}`; a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) { setShareMsg(e?.message ?? 'Export failed'); }
+  };
+  const share = async () => {
+    try {
+      const r = await api.post<{ path: string }>(`/investigations/${inv.id}/share`);
+      const base = (import.meta as any).env?.VITE_API_URL || window.location.origin;
+      const link = `${String(base).replace(/\/$/, '')}${r.path}`;
+      try { await navigator.clipboard.writeText(link); setShareMsg('Link copied — anyone with it can read this report'); }
+      catch { setShareMsg(link); }
+    } catch (e: any) { setShareMsg(e?.message ?? 'Could not create link'); }
+  };
   const [full, setFull] = useState<Investigation>(inv);
   const [loading, setLoading] = useState(inv.status === 'running' || inv.status === 'queued');
   const [liveStep, setLiveStep] = useState<string>('');
@@ -335,6 +363,13 @@ function InvestigationDetail({
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {full.status === 'completed' && (
+            <>
+              <button onClick={() => download('pdf')} title="Download PDF" className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-100"><Download size={12} /> PDF</button>
+              <button onClick={() => download('md')} title="Download Markdown" className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 text-xs text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-100"><Download size={12} /> MD</button>
+              <button onClick={share} title="Copy a read-only link" className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-100"><Share2 size={12} /> Share</button>
+            </>
+          )}
           {(full.status === 'failed') && (
             <button onClick={handleRetryClick} className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-blue-600/20 hover:bg-blue-600/30 text-blue-700 border border-blue-500/30 rounded-lg transition-colors">
               <RotateCcw size={12} /> Retry
@@ -355,9 +390,26 @@ function InvestigationDetail({
               <p className="text-sm text-blue-700 font-medium">Investigation in progress…</p>
               {liveStep
                 ? <p className="text-xs text-gray-700 mt-0.5 truncate">▶ {liveStep}</p>
-                : <p className="text-xs text-gray-700 mt-0.5">{full.step_count ?? 0} steps completed · live stream active</p>
+                : <p className="text-xs text-gray-700 mt-0.5">
+                    {(full.plan && full.plan.length > 0)
+                      ? `Working on step ${Math.min((full.step_count ?? 0) + 1, full.plan.length)} of ${full.plan.length}: ${full.plan[Math.min(full.step_count ?? 0, full.plan.length - 1)]?.sub_question ?? ''}`
+                      : 'Checking your database and planning the investigation…'}
+                  </p>
               }
             </div>
+          </div>
+        )}
+
+        {shareMsg && <p className="text-xs text-emerald-700 break-all">{shareMsg}</p>}
+
+        {/* Evidence quality */}
+        {full.status === 'completed' && full.evidence && (full.evidence.partial || (full.evidence.unsupported?.length ?? 0) > 0) && (
+          <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-900 space-y-1">
+            <p className="font-semibold flex items-center gap-1.5"><AlertTriangle size={12} /> Check before relying on this report</p>
+            {full.evidence.partial && <p>{full.evidence.steps_failed} of {full.evidence.steps_total} steps could not get data, so those parts were not checked.</p>}
+            {(full.evidence.unsupported?.length ?? 0) > 0 && (
+              <p>These statements include figures that were not found in the step data: {full.evidence.unsupported!.map(u => `“${u}”`).join('; ')}</p>
+            )}
           </div>
         )}
 
@@ -427,6 +479,18 @@ function InvestigationDetail({
           </div>
         )}
 
+        {/* Follow-ups */}
+        {full.follow_ups && full.follow_ups.length > 0 && (
+          <div>
+            <p className="text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2 flex items-center gap-1.5"><Sparkles size={12} /> Investigate next</p>
+            <div className="flex flex-wrap gap-2">
+              {full.follow_ups.map((q, i) => (
+                <button key={i} onClick={() => onAsk(q)} className="text-xs px-3 py-1.5 rounded-full border border-blue-500/30 text-blue-700 hover:bg-blue-500/10 text-left">{q}</button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Steps */}
         {full.steps && full.steps.length > 0 && (
           <div>
@@ -477,12 +541,26 @@ export function InvestigationsCenter() {
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, []);
 
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [freq, setFreq] = useState<'once' | 'daily' | 'weekly' | 'monthly'>('once');
+  const [schedules, setSchedules] = useState<{ id: number; question: string; frequency: string; next_run: string }[]>([]);
+  const loadSchedules = () => api.get<any[]>('/investigations/schedules').then(setSchedules).catch(() => {});
+  useEffect(() => {
+    api.get<{ questions: string[] }>('/investigations/suggestions').then(r => setSuggestions(r.questions ?? [])).catch(() => {});
+    loadSchedules();
+  }, []);
+  const askFollowUp = async (q: string) => {
+    try { await api.post('/investigations', { question: q, async_mode: true }); } catch { /* shown in list */ }
+    setSelected(null); fetchList();
+  };
+
   const launch = async () => {
     if (!question.trim() || launching) return;
     setLaunching(true);
     setError(null);
     try {
       await api.post('/investigations', { question: question.trim(), async_mode: true });
+      if (freq !== 'once') { await api.post('/investigations/schedules', { question: question.trim(), frequency: freq }); loadSchedules(); }
       setQuestion('');
       await fetchList();
     } catch (e: any) {
@@ -517,6 +595,7 @@ export function InvestigationsCenter() {
         onBack={() => { setSelected(null); fetchList(); }}
         onDelete={handleDelete}
         onRetry={handleRetry}
+        onAsk={askFollowUp}
       />
     );
   }
@@ -559,6 +638,27 @@ export function InvestigationsCenter() {
             Investigate
           </button>
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <CalendarClock size={13} className="text-gray-600" />
+          <select value={freq} onChange={e => setFreq(e.target.value as any)} className="text-xs bg-gray-100 border border-gray-300 rounded-lg px-2 py-1 text-gray-700">
+            <option value="once">Run once</option><option value="daily">Repeat daily</option>
+            <option value="weekly">Repeat weekly</option><option value="monthly">Repeat monthly</option>
+          </select>
+          {suggestions.slice(0, 4).map((q, i) => (
+            <button key={i} onClick={() => setQuestion(q)} className="text-xs px-2.5 py-1 rounded-full border border-gray-300 text-gray-700 hover:bg-gray-100 text-left">{q}</button>
+          ))}
+        </div>
+        {schedules.length > 0 && (
+          <div className="mt-2 space-y-1">
+            {schedules.map(sc => (
+              <div key={sc.id} className="flex items-center gap-2 text-xs text-gray-700">
+                <CalendarClock size={12} /> <span className="truncate">{sc.question}</span>
+                <span className="text-gray-500 shrink-0">· {sc.frequency}</span>
+                <button onClick={async () => { await api.delete(`/investigations/schedules/${sc.id}`); loadSchedules(); }} className="ml-auto text-gray-500 hover:text-red-700"><Trash2 size={12} /></button>
+              </div>
+            ))}
+          </div>
+        )}
         {error && <p className="mt-2 text-xs text-red-700">{error}</p>}
       </div>
 

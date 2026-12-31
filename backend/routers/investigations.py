@@ -178,6 +178,145 @@ def _redeem_stream_ticket(ticket: Optional[str], investigation_id: str) -> int:
     return entry["org"]
 
 
+class ScheduleRequest(BaseModel):
+    question: str
+    frequency: str = "weekly"        # daily | weekly | monthly
+
+
+@router.get("/investigations/suggestions")
+async def investigation_suggestions(org=Depends(get_current_org), user=Depends(get_current_user)):
+    """Starter questions derived from the connected data."""
+    conn_str = get_org_connection_string(org)
+    if not conn_str:
+        return {"questions": []}
+    from investigation_helpers import starter_questions
+    qs = await asyncio.to_thread(starter_questions, conn_str)
+    return {"questions": qs}
+
+
+@router.get("/investigations/schedules")
+async def list_schedules(org=Depends(get_current_org), user=Depends(get_current_user)):
+    from investigation_orchestrator import _ensure_schema
+    from models import get_db
+    from sqlalchemy import text
+    _ensure_schema()
+    with get_db() as db:
+        rows = db.execute(text(
+            "SELECT id, question, frequency, next_run, enabled FROM investigation_schedules "
+            "WHERE org_id = :o ORDER BY id DESC"), {"o": _org_id(org)}).fetchall()
+    return [{**dict(r._mapping), "next_run": str(r._mapping["next_run"])} for r in rows]
+
+
+@router.post("/investigations/schedules", status_code=201)
+async def create_schedule(req: ScheduleRequest, org=Depends(get_current_org), user=Depends(get_current_user)):
+    freq = req.frequency.lower()
+    if freq not in ("daily", "weekly", "monthly"):
+        raise HTTPException(status_code=422, detail="frequency must be daily, weekly or monthly.")
+    if not req.question.strip():
+        raise HTTPException(status_code=422, detail="question is required.")
+    from investigation_orchestrator import _ensure_schema, next_run_after, _now
+    from models import get_db
+    from sqlalchemy import text
+    _ensure_schema()
+    with get_db() as db:
+        db.execute(text(
+            "INSERT INTO investigation_schedules (org_id, user_id, question, frequency, next_run, enabled, created_at) "
+            "VALUES (:o, :u, :q, :f, :n, 1, :c)"),
+            {"o": _org_id(org), "u": user.get("id"), "q": req.question.strip(), "f": freq,
+             "n": next_run_after(freq), "c": _now()})
+        db.commit()
+    return {"ok": True, "frequency": freq}
+
+
+@router.delete("/investigations/schedules/{schedule_id}")
+async def delete_schedule(schedule_id: int, org=Depends(get_current_org), user=Depends(get_current_user)):
+    from models import get_db
+    from sqlalchemy import text
+    with get_db() as db:
+        db.execute(text("DELETE FROM investigation_schedules WHERE id = :i AND org_id = :o"),
+                   {"i": schedule_id, "o": _org_id(org)})
+        db.commit()
+    return {"ok": True}
+
+
+def _load_owned(investigation_id: str, org, user) -> dict:
+    from investigation_orchestrator import InvestigationOrchestrator
+    inv = InvestigationOrchestrator.get_investigation(investigation_id)
+    if not inv:
+        raise HTTPException(status_code=404, detail="Investigation not found.")
+    if inv.get("org_id") != _org_id(org):
+        raise HTTPException(status_code=403, detail="Access denied.")
+    _guard_owner(org, user, inv.get("user_id"))
+    return inv
+
+
+@router.get("/investigations/{investigation_id}/export")
+async def export_investigation(investigation_id: str, format: str = "pdf",
+                               org=Depends(get_current_org), user=Depends(get_current_user)):
+    """Download the report as PDF (default) or Markdown."""
+    from fastapi.responses import Response
+    import investigation_helpers as h
+    inv = _load_owned(investigation_id, org, user)
+    if inv.get("status") != "completed":
+        raise HTTPException(status_code=409, detail="Only completed investigations can be exported.")
+    if format == "md":
+        return Response(h.to_markdown(inv), media_type="text/markdown",
+                        headers={"Content-Disposition": f'attachment; filename="vela-investigation-{investigation_id[:8]}.md"'})
+    if format != "pdf":
+        raise HTTPException(status_code=422, detail="format must be pdf or md.")
+    data = await asyncio.to_thread(h.to_pdf, inv)
+    return Response(data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="vela-investigation-{investigation_id[:8]}.pdf"'})
+
+
+@router.post("/investigations/{investigation_id}/share")
+async def share_investigation(investigation_id: str, org=Depends(get_current_org), user=Depends(get_current_user)):
+    """Create (or return) a read-only public link to the report. No SQL or raw rows are exposed."""
+    from models import get_db
+    from sqlalchemy import text
+    inv = _load_owned(investigation_id, org, user)
+    if inv.get("status") != "completed":
+        raise HTTPException(status_code=409, detail="Only completed investigations can be shared.")
+    with get_db() as db:
+        tok = db.execute(text("SELECT share_token FROM investigations WHERE id = :i"), {"i": investigation_id}).scalar()
+        if not tok:
+            tok = secrets.token_urlsafe(24)
+            db.execute(text("UPDATE investigations SET share_token = :t WHERE id = :i"), {"t": tok, "i": investigation_id})
+            db.commit()
+    return {"path": f"/public/investigations/{tok}"}
+
+
+@router.delete("/investigations/{investigation_id}/share")
+async def unshare_investigation(investigation_id: str, org=Depends(get_current_org), user=Depends(get_current_user)):
+    from models import get_db
+    from sqlalchemy import text
+    _load_owned(investigation_id, org, user)
+    with get_db() as db:
+        db.execute(text("UPDATE investigations SET share_token = NULL WHERE id = :i"), {"i": investigation_id})
+        db.commit()
+    return {"ok": True}
+
+
+@router.get("/public/investigations/{token}")
+async def public_investigation(token: str):
+    """Read-only shared report (HTML). Unauthenticated by design; the token is the secret."""
+    from fastapi.responses import HTMLResponse
+    from models import get_db
+    from sqlalchemy import text
+    from investigation_orchestrator import InvestigationOrchestrator
+    import investigation_helpers as h
+    if not token or len(token) < 20:
+        raise HTTPException(status_code=404, detail="Not found.")
+    with get_db() as db:
+        inv_id = db.execute(text("SELECT id FROM investigations WHERE share_token = :t"), {"t": token}).scalar()
+    inv = InvestigationOrchestrator.get_investigation(inv_id) if inv_id else None
+    if not inv or inv.get("status") != "completed":
+        raise HTTPException(status_code=404, detail="Not found.")
+    for st in inv.get("steps", []):          # keep SQL and rows private
+        st.pop("sql_query", None); st.pop("result_rows", None); st.pop("result_summary", None)
+    return HTMLResponse(h.to_html(inv), headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+
+
 @router.post("/investigations/{investigation_id}/stream-ticket")
 async def create_stream_ticket(
     investigation_id: str,

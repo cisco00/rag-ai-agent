@@ -218,6 +218,10 @@ export const api = {
       body: body instanceof FormData ? body : JSON.stringify(body),
     }),
 
+  /** GET a file (PDF, Markdown…) with full auth and token refresh. */
+  getBlob: (path: string, options?: RequestInit) =>
+    request<Blob>(path, { ...options, method: 'GET' }, 'blob'),
+
   /** POST JSON and receive a file (PDF, PPTX, XLSX, CSV…) with full auth and token refresh. */
   postBlob: (path: string, body?: any, options?: RequestInit) =>
     request<Blob>(path, { ...options, method: 'POST', body: JSON.stringify(body) }, 'blob'),

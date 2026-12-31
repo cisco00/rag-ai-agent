@@ -51,6 +51,7 @@ def test_step_prompt_keeps_core_system_prompt():
 
 def test_investigation_fails_when_no_step_returns_data():
     orc = _orc()
+    orc._precheck = lambda: None
     bad = {"text": "Unable to retrieve data for this step: boom", "sql_query": "", "status": "error",
            "last_result_rows": None}
     with patch.object(orc, "_get_business_context", return_value=""), \

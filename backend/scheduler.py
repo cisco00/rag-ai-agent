@@ -52,6 +52,12 @@ def start_scheduler():
                               id="file_backup_daily", replace_existing=True, misfire_grace_time=3600)
         except Exception as exc:
             logger.warning("Could not schedule daily file backup: %s", exc)
+        try:
+            from investigation_orchestrator import run_due_schedules
+            scheduler.add_job(run_due_schedules, 'interval', minutes=15,
+                              id="investigation_schedules", replace_existing=True, misfire_grace_time=600)
+        except Exception as exc:
+            logger.warning("Could not schedule recurring investigations: %s", exc)
         logger.info("Scheduler started")
 
 def shutdown_scheduler():
