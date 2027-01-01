@@ -67,6 +67,7 @@ class ResetPasswordRequest(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: str
+    workspace_id: Optional[int] = None   # keep the active workspace across refreshes
 
 # ── Analytics & Querying ──
 

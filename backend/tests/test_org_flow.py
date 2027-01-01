@@ -59,3 +59,5 @@ def test_admin_transfer_updates_real_roles(res):
 
 def test_switch_workspace(res):
     assert res["switch_ok"] == 200 and res["switch_other_ws"] == 403
+    assert res["switch_org_id"] and res["me_after_org_switch"]
+    assert res["personal_switch"] == 200 and res["personal_org_differs"] and res["me_after_personal_switch"]

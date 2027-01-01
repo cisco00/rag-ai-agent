@@ -106,19 +106,24 @@ async def switch_workspace(
         if not ws:
             raise HTTPException(status_code=404, detail="Workspace not found.")
 
-        # org_id / role must match what the server will enforce (the users table),
-        # not a value derived from the workspace membership.
+        scope = auth_module.resolve_workspace_scope(user["id"], body.workspace_id)
+        if not scope:
+            raise HTTPException(status_code=403, detail="This workspace has no organisation you can act in.")
         new_token = auth_module._make_access_token(
             user_id=user["id"],
-            org_id=user.get("org_id"),
-            role=user.get("role"),
+            org_id=scope["org_id"],
+            role=scope["role"],
             is_superuser=user.get("is_superuser", 0),
             workspace_id=body.workspace_id,
         )
+        from models import get_org_by_id
+        org = get_org_by_id(scope["org_id"])
         return {
             "access_token": new_token,
             "workspace": ws,
-            "role": membership["role"],
+            "role": scope["role"],
+            "org_id": scope["org_id"],
+            "api_key": org.api_key if org else None,
         }
     except HTTPException:
         raise

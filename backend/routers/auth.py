@@ -258,7 +258,7 @@ async def logout_route(
 async def refresh_route(payload: RefreshRequest):
     """Exchange a refresh token for a new access token."""
     try:
-        return auth_module.refresh_access_token(payload.refresh_token)
+        return auth_module.refresh_access_token(payload.refresh_token, payload.workspace_id)
     except Exception as e:
         raise HTTPException(status_code=401, detail=str(e))
 

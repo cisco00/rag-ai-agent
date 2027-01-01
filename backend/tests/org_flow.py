@@ -97,5 +97,18 @@ with TestClient(api.app, raise_server_exceptions=False) as c:
     orgws = next(w for w in ws if w["type"] == "organization")["id"]
     r = c.post("/workspaces/switch", json={"workspace_id": orgws}, headers=hF)
     out["switch_ok"] = r.status_code
+    out["switch_org_id"] = r.json()["org_id"] == A.get_user_by_id(idF)["org_id"]
+    hS = {"Authorization": "Bearer " + r.json()["access_token"]}
+    out["me_after_org_switch"] = c.get("/auth/me", headers=hS).json()["org_id"] == r.json()["org_id"]
+    wsA = c.get("/workspaces/", headers=hA).json()
+    pw_ws = next(w for w in wsA if w["type"] == "personal")["id"]
+    orgA = next(w for w in wsA if w["type"] == "organization")["id"]
+    ro = c.post("/workspaces/switch", json={"workspace_id": orgA}, headers=hA).json()
+    rp = c.post("/workspaces/switch", json={"workspace_id": pw_ws}, headers=hA)
+    out["personal_switch"] = rp.status_code
+    out["personal_org_differs"] = rp.json()["org_id"] != ro["org_id"] and rp.json()["api_key"] != ro["api_key"]
+    hP = {"Authorization": "Bearer " + rp.json()["access_token"]}
+    out["me_after_personal_switch"] = c.get("/auth/me", headers=hP).json()["org_id"] == rp.json()["org_id"]
+    out["other_ws_blocked"] = c.post("/workspaces/switch", json={"workspace_id": pw_ws + 1000}, headers=hA).status_code
     out["switch_other_ws"] = c.post("/workspaces/switch", json={"workspace_id": 99999}, headers=hF).status_code
 print("RESULT=" + json.dumps(out))

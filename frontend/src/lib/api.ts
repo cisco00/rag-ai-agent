@@ -25,6 +25,7 @@ export const getAccessToken = () => secureStorage.getItem('vela_access_token');
 
 export const clearSession = () => {
   secureStorage.removeItem('vela_api_key');
+  secureStorage.removeItem('vela_workspace_id');
   secureStorage.removeItem('vela_access_token');
   secureStorage.removeItem('vela_refresh_token');
   localStorage.removeItem('vela_user');
@@ -58,7 +59,10 @@ async function tryRefreshToken(): Promise<string | null> {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh_token: refreshToken }),
+          body: JSON.stringify({
+            refresh_token: refreshToken,
+            workspace_id: Number(secureStorage.getItem('vela_workspace_id')) || undefined,
+          }),
         }
       );
 

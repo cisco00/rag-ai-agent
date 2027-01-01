@@ -67,11 +67,14 @@ export function WorkspaceSwitcher({ currentWorkspaceId, collapsed, onSwitch, onC
         if (ws.id === current?.id) { setOpen(false); return; }
         setSwitching(ws.id);
         try {
-            const res = await api.post<{ access_token: string; workspace: Workspace }>('/workspaces/switch', {
+            const res = await api.post<{ access_token: string; api_key?: string | null; workspace: Workspace }>('/workspaces/switch', {
                 workspace_id: ws.id,
             });
             // Replace the access token so the next request uses the new workspace scope
             secureStorage.setItem('vela_access_token', res.access_token);
+            // Data is scoped by the organisation's API key, so switch it too.
+            if (res.api_key) secureStorage.setItem('vela_api_key', res.api_key);
+            secureStorage.setItem('vela_workspace_id', String(ws.id));
             setCurrent(ws);
             setOpen(false);
             if (onSwitch) {

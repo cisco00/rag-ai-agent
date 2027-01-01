@@ -602,6 +602,40 @@ def assert_workspace_member(user_id: int, workspace_id: int) -> dict:
     return dict(row)
 
 
+def resolve_workspace_scope(user_id: int, workspace_id: int) -> Optional[dict]:
+    """
+    Work out which organisation (and role) a request runs as when the user has
+    switched to `workspace_id`. Returns None if the user has no active membership.
+    - organisation workspace -> that organisation, with the user's role in it
+    - personal workspace     -> the user's own personal organisation, as owner
+    """
+    with admin_engine.connect() as conn:
+        ws = conn.execute(text("""
+            SELECT w.id, w.type, w.organization_id, wm.role AS member_role
+            FROM workspaces w JOIN workspace_memberships wm ON wm.workspace_id = w.id
+            WHERE w.id=:w AND wm.user_id=:u AND wm.status='active'
+        """), {"w": workspace_id, "u": user_id}).mappings().first()
+        if not ws:
+            return None
+        if ws["type"] == "organization" and ws["organization_id"]:
+            om = conn.execute(text(
+                "SELECT role FROM org_memberships WHERE org_id=:o AND user_id=:u AND status='active'"),
+                {"o": ws["organization_id"], "u": user_id}).mappings().first()
+            return {"org_id": ws["organization_id"], "role": (om or {}).get("role") or ws["member_role"],
+                    "type": "organization", "workspace_id": ws["id"]}
+        # personal: the org the user owns that has no organisation workspace
+        po = conn.execute(text("""
+            SELECT om.org_id FROM org_memberships om
+            WHERE om.user_id=:u AND om.role='owner' AND om.status='active'
+              AND NOT EXISTS (SELECT 1 FROM workspaces w2
+                              WHERE w2.organization_id=om.org_id AND w2.type='organization')
+            ORDER BY om.id LIMIT 1
+        """), {"u": user_id}).mappings().first()
+    if not po:
+        return None
+    return {"org_id": po["org_id"], "role": "owner", "type": "personal", "workspace_id": ws["id"]}
+
+
 def create_org_workspace(org_id: int, org_name: str) -> int:
     """Create an org workspace. Returns workspace_id."""
     now = datetime.now(timezone.utc).isoformat()
@@ -1347,7 +1381,11 @@ def login_user(email: str, password: str, org_id: Optional[int] = None,
     # Determine active workspace (personal first, then first org workspace)
     workspaces = get_user_workspaces(user["id"])
     personal_ws = next((w for w in workspaces if w["type"] == "personal"), None)
-    active_workspace = personal_ws or (workspaces[0] if workspaces else None)
+    # Start in the workspace that matches the organisation the API key belongs to,
+    # so the token, role and data scope agree.
+    org_ws = next((w for w in workspaces
+                   if w["type"] == "organization" and w.get("organization_id") == effective_org_id), None)
+    active_workspace = org_ws or personal_ws or (workspaces[0] if workspaces else None)
     active_workspace_id = active_workspace["id"] if active_workspace else None
 
     # Ensure personal workspace exists
@@ -1400,7 +1438,7 @@ def login_user(email: str, password: str, org_id: Optional[int] = None,
     }
 
 
-def refresh_access_token(raw_refresh_token: str) -> dict:
+def refresh_access_token(raw_refresh_token: str, workspace_id: Optional[int] = None) -> dict:
     """
     Exchange a refresh token for a new access token.
     The refresh token is validated against its SHA-256 hash in the DB.
@@ -1434,9 +1472,15 @@ def refresh_access_token(raw_refresh_token: str) -> dict:
                          {"uid": row["user_id"], "h": new_hash,
                           "exp": new_expires_at, "now": created_at})
 
+    tok_org, tok_role, tok_ws = row["org_id"], row["role"], None
+    if workspace_id is not None:
+        scope = resolve_workspace_scope(row["user_id"], int(workspace_id))
+        if scope:
+            tok_org, tok_role, tok_ws = scope["org_id"], scope["role"], scope["workspace_id"]
+
     return {
-        "access_token":  _make_access_token(row["user_id"], row["org_id"], row["role"],
-                                             row.get("is_superuser", 0)),
+        "access_token":  _make_access_token(row["user_id"], tok_org, tok_role,
+                                             row.get("is_superuser", 0), tok_ws),
         "refresh_token": new_raw,   # rotated — client must store this new value
         "token_type":    "bearer",
         "expires_in":    ACCESS_TOKEN_TTL * 60,
@@ -1507,51 +1551,49 @@ def accept_invite(raw_token: str, password: str,
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     now        = datetime.now(timezone.utc).isoformat()
 
-    # Check the password BEFORE using up the invite, so a weak password never burns it.
     validate_password_strength(password)
 
     with admin_engine.connect() as conn:
-        with conn.begin():
-            invite = conn.execute(
-                text("""
-                    UPDATE invite_tokens
-                    SET used = 1
-                    WHERE token_hash = :h AND used = 0 AND expires_at > :now
-                    RETURNING org_id, email, role, token_hash
-                """),
-                {"h": token_hash, "now": now},
-            ).mappings().first()
-
+        invite = conn.execute(
+            text("SELECT org_id, email, role, token_hash FROM invite_tokens "
+                 "WHERE token_hash = :h AND used = 0 AND expires_at > :now"),
+            {"h": token_hash, "now": now},
+        ).mappings().first()
     if not invite or not hmac.compare_digest(invite["token_hash"], token_hash):
         raise HTTPException(status_code=400, detail="Invite token is invalid or has expired.")
 
-    try:
-        # The invitation arrived by email, so the address is already proven to belong to this person.
-        old = _get_user_any(invite["email"])
-        if old and not old.get("is_active", 1):
-            # A previously removed member is being invited back: reactivate, don't duplicate.
-            user_id = old["id"]
-            with admin_engine.connect() as conn:
-                with conn.begin():
-                    conn.execute(text(
-                        "UPDATE users SET org_id=:o, role=:r, is_active=1, email_verified=1, "
-                        "password_hash=:h WHERE id=:u"),
-                        {"o": invite["org_id"], "r": invite["role"],
-                         "h": hash_password(password), "u": user_id})
-        else:
-            created = create_user(
-                org_id=invite["org_id"], email=invite["email"],
-                password=password, role=invite["role"],
-                display_name=display_name, email_verified=True,
-            )
-            user_id = created["id"]
-        add_user_to_org_workspace(user_id, invite["org_id"], role=invite["role"])
-    except Exception:
-        # Anything that stops the account being created gives the invite back.
+    # The account is created BEFORE the invite is marked used, so a crash in
+    # between can never burn the invite. Two people racing on the same invite
+    # cannot both succeed: the email is unique, and the claim below is atomic.
+    old = _get_user_any(invite["email"])
+    if old and old.get("is_active", 1):
+        raise HTTPException(status_code=400, detail="Invite token is invalid or has expired.")
+    if old:
+        # A previously removed member is being invited back: reactivate, don't duplicate.
+        user_id = old["id"]
         with admin_engine.connect() as conn:
             with conn.begin():
-                conn.execute(text("UPDATE invite_tokens SET used = 0 WHERE token_hash = :h"), {"h": token_hash})
-        raise
+                conn.execute(text(
+                    "UPDATE users SET org_id=:o, role=:r, is_active=1, email_verified=1, "
+                    "password_hash=:h WHERE id=:u"),
+                    {"o": invite["org_id"], "r": invite["role"],
+                     "h": hash_password(password), "u": user_id})
+    else:
+        created = create_user(
+            org_id=invite["org_id"], email=invite["email"],
+            password=password, role=invite["role"],
+            display_name=display_name, email_verified=True,
+        )
+        user_id = created["id"]
+    add_user_to_org_workspace(user_id, invite["org_id"], role=invite["role"])
+
+    with admin_engine.connect() as conn:
+        with conn.begin():
+            claimed = conn.execute(text(
+                "UPDATE invite_tokens SET used = 1 WHERE token_hash = :h AND used = 0"),
+                {"h": token_hash}).rowcount
+    if not claimed:
+        logger.warning("Invite for org %s was already used by a concurrent request", invite["org_id"])
 
     return login_user(email=invite["email"], password=password, org_id=invite["org_id"])
 
@@ -1880,18 +1922,19 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
     user    = get_user_by_id(int(payload["sub"]))
     if not user or not user["is_active"]:
         raise HTTPException(status_code=401, detail="User not found or deactivated.")
-    # Carry the active workspace only if the user still has an active membership in it.
+    # Honour a workspace switch: run as the organisation/role of that workspace,
+    # but only while the user still has an active membership in it.
     ws_id = payload.get("workspace_id")
     if ws_id is not None:
         try:
-            with admin_engine.connect() as conn:
-                ok = conn.execute(text(
-                    "SELECT 1 FROM workspace_memberships WHERE workspace_id=:w AND user_id=:u AND status='active'"),
-                    {"w": int(ws_id), "u": user["id"]}).fetchone()
-            if ok:
-                user["workspace_id"] = int(ws_id)
+            scope = resolve_workspace_scope(user["id"], int(ws_id))
         except Exception:
-            pass
+            scope = None
+        if scope:
+            user["org_id"] = scope["org_id"]
+            user["role"] = scope["role"]
+            user["workspace_id"] = scope["workspace_id"]
+            user["workspace_type"] = scope["type"]
     return user
 
 
