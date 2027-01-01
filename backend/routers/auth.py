@@ -466,6 +466,8 @@ async def revoke_invite_route(email: str, user: dict = Depends(require_permissio
         if not success:
             raise HTTPException(status_code=404, detail="Active invite not found")
         return {"status": "success", "message": "Invite revoked"}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to revoke invite: {e}")
         raise HTTPException(status_code=400, detail=str(e))
@@ -482,6 +484,8 @@ async def remove_user_route(email: str, user: dict = Depends(require_permission(
             requester_email=user["email"]
         )
         return {"status": "success", "message": "User removed"}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to remove user: {e}")
         raise HTTPException(status_code=400, detail=str(e))
@@ -499,6 +503,8 @@ async def change_user_role_route(email: str, request: auth_module.UpdateRoleRequ
             requester_role=user["role"]
         )
         return {"status": "success", "message": f"Role updated to {request.role}"}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to change user role: {e}")
         raise HTTPException(status_code=400, detail=str(e))

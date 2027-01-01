@@ -13,6 +13,7 @@ Bug #11 — change_password no longer touches last_login_at. Password changes
            are not login events; setting last_login_at was corrupting audit data.
 """
 
+import re
 import os
 import secrets
 import string
@@ -634,6 +635,7 @@ def add_user_to_org_workspace(user_id: int, org_id: int, role: str = "employee")
         if not ws:
             return
         ws_id = ws["id"]
+        conn.rollback()   # end the read-only autobegun transaction before the write block
         with conn.begin():
             conn.execute(text("""
                 INSERT INTO workspace_memberships
@@ -661,6 +663,7 @@ def remove_user_from_org_workspace(user_id: int, org_id: int) -> None:
         if not ws:
             return
         ws_id = ws["id"]
+        conn.rollback()   # end the read-only autobegun transaction before the write block
         with conn.begin():
             conn.execute(text("""
                 UPDATE workspace_memberships SET status='inactive', updated_at=:now
@@ -783,12 +786,35 @@ def register_individual(email: str, password: str,
 
 # ─── Domain Verification ──────────────────────────────────────────────────────
 
+_DOMAIN_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def _clean_domain(domain: str) -> str:
+    domain = (domain or "").lower().strip().rstrip(".")
+    if not _DOMAIN_RE.match(domain):
+        raise HTTPException(status_code=400,
+                            detail="Enter a valid domain such as acme.com (no http://, paths or spaces).")
+    return domain
+
+
 def initiate_domain_verification(org_id: int, domain: str) -> str:
     """
     Generate a DNS TXT verification token for the domain.
-    Returns the raw token for the user to publish as: vela-verify=<token>
+
+    Before an organisation exists, pass org_id = -<user_id> so the record is
+    private to that user (two users can never share or overwrite one record).
+    The user publishes the token as a TXT record on _vela-verify.<domain>.
     """
-    domain = domain.lower().strip()
+    domain = _clean_domain(domain)
+    # A domain already verified by a real organisation cannot be claimed again.
+    with admin_engine.connect() as conn:
+        taken = conn.execute(text(
+            "SELECT 1 FROM domain_verification_records "
+            "WHERE domain=:d AND verified=1 AND org_id>0 AND org_id<>:oid"),
+            {"d": domain, "oid": org_id}).fetchone()
+    if taken:
+        raise HTTPException(status_code=409,
+                            detail="An organization with this domain already exists.")
     token = f"vela-verify={secrets.token_urlsafe(24)}"
     now = datetime.now(timezone.utc).isoformat()
     expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
@@ -810,10 +836,9 @@ def initiate_domain_verification(org_id: int, domain: str) -> str:
 def check_domain_verification(org_id: int, domain: str) -> bool:
     """
     Check DNS TXT records to verify domain ownership.
-    In production this would do a real DNS lookup; here we also accept
-    an env-override DOMAIN_VERIFY_SKIP=1 for local development.
+    Set DOMAIN_VERIFY_SKIP=1 for local development only.
     """
-    domain = domain.lower().strip()
+    domain = _clean_domain(domain)
     now = datetime.now(timezone.utc).isoformat()
 
     with admin_engine.connect() as conn:
@@ -828,11 +853,11 @@ def check_domain_verification(org_id: int, domain: str) -> bool:
 
     expected_token = row["token"]
 
-    # Dev bypass
     if os.getenv("DOMAIN_VERIFY_SKIP", "0") == "1":
         verified = True
     else:
-        verified = _dns_txt_contains(domain, expected_token)
+        verified = _dns_txt_contains(f"_vela-verify.{domain}", expected_token) \
+            or _dns_txt_contains(domain, expected_token)
 
     if verified:
         with admin_engine.connect() as conn:
@@ -851,7 +876,7 @@ def _dns_txt_contains(domain: str, expected: str) -> bool:
         answers = dns.resolver.resolve(domain, "TXT")
         for rdata in answers:
             for txt_string in rdata.strings:
-                if expected.encode() in txt_string or expected in txt_string.decode("utf-8", errors="ignore"):
+                if expected in txt_string.decode("utf-8", errors="ignore"):
                     return True
     except Exception:
         pass
@@ -862,66 +887,80 @@ def _dns_txt_contains(domain: str, expected: str) -> bool:
 
 def create_org_with_admin(user_id: int, org_name: str, domain: str) -> dict:
     """
-    Create a new organization after domain verification is confirmed.
-    Assigns the user as admin, creates org workspace, creates org membership.
-    Returns {org_id, workspace_id, org_name, api_key}
+    Create a new organization after the caller has proved they own the domain.
+    Returns {org_id, workspace_id, org_name, api_key}.
     """
-    from models import create_org, admin_engine as model_engine
+    from models import create_org
+    domain = _clean_domain(domain)
+    org_name = (org_name or "").strip()
+    if not org_name:
+        raise HTTPException(status_code=400, detail="Organization name is required.")
     now = datetime.now(timezone.utc).isoformat()
+    pre_id = -int(user_id)
 
-    # Verify domain is confirmed
     with admin_engine.connect() as conn:
-        verified = conn.execute(text("""
-            SELECT 1 FROM domain_verification_records
-            WHERE org_id IS NULL OR org_id = 0  -- will re-check by domain
-        """)).fetchone()
-        # Actually check by domain directly
         dv = conn.execute(text("""
-            SELECT org_id, verified FROM domain_verification_records
-            WHERE domain=:domain ORDER BY created_at DESC LIMIT 1
-        """), {"domain": domain.lower().strip()}).mappings().first()
+            SELECT verified, expires_at FROM domain_verification_records
+            WHERE org_id=:pre AND domain=:domain
+        """), {"pre": pre_id, "domain": domain}).mappings().first()
+        taken = conn.execute(text(
+            "SELECT 1 FROM domain_verification_records "
+            "WHERE domain=:d AND verified=1 AND org_id>0"), {"d": domain}).fetchone()
+        cur = conn.execute(text("SELECT org_id FROM users WHERE id=:u"), {"u": user_id}).mappings().first()
+        already = None
+        if cur and cur["org_id"]:
+            already = conn.execute(text(
+                "SELECT 1 FROM workspaces WHERE organization_id=:o AND type='organization'"),
+                {"o": cur["org_id"]}).fetchone()
 
-    # If we have a pending verification (org_id=0 means initiated before org created)
     if not dv:
         raise HTTPException(status_code=400,
                             detail="Domain verification not initiated. Please verify your domain first.")
-
-    # Check domain isn't taken by another org
-    with admin_engine.connect() as conn:
-        taken = conn.execute(text("""
-            SELECT 1 FROM domain_verification_records dvr
-            JOIN organizations o ON o.id = dvr.org_id
-            WHERE dvr.domain=:domain AND dvr.verified=1
-        """), {"domain": domain.lower().strip()}).fetchone()
+    if not dv["verified"]:
+        raise HTTPException(status_code=400,
+                            detail="Domain is not verified yet. Publish the DNS TXT record and verify first.")
+    if dv["expires_at"] < now:
+        raise HTTPException(status_code=400,
+                            detail="Verification expired. Please start domain verification again.")
     if taken:
         raise HTTPException(status_code=409,
                             detail="An organization with this domain already exists.")
+    if already:
+        raise HTTPException(status_code=409,
+                            detail="You already belong to an organization.")
 
     org = create_org(org_name)
     org_id = org.id
-
-    # Mark domain as verified for this org
-    with admin_engine.connect() as conn:
-        with conn.begin():
-            conn.execute(text("""
-                UPDATE domain_verification_records SET org_id=:oid, verified=1
-                WHERE domain=:domain
-            """), {"oid": org_id, "domain": domain.lower().strip()})
-            # Update user's org_id
-            conn.execute(text("UPDATE users SET org_id=:oid WHERE id=:uid"),
-                         {"oid": org_id, "uid": user_id})
-
-    # Create org workspace
-    ws_id = create_org_workspace(org_id, org_name)
-
-    # Add user to org workspace as admin
-    add_user_to_org_workspace(user_id, org_id, role="admin")
-    with admin_engine.connect() as conn:
-        with conn.begin():
-            conn.execute(text("""
-                UPDATE workspace_memberships SET role='admin'
-                WHERE workspace_id=:ws AND user_id=:uid
-            """), {"ws": ws_id, "uid": user_id})
+    ws_id = None
+    try:
+        with admin_engine.connect() as conn:
+            with conn.begin():
+                conn.execute(text("""
+                    UPDATE domain_verification_records SET org_id=:oid, verified=1
+                    WHERE org_id=:pre AND domain=:domain
+                """), {"oid": org_id, "pre": pre_id, "domain": domain})
+                conn.execute(text("UPDATE users SET org_id=:oid, role='owner' WHERE id=:uid"),
+                             {"oid": org_id, "uid": user_id})
+        ws_id = create_org_workspace(org_id, org_name)
+        add_user_to_org_workspace(user_id, org_id, role="owner")
+    except Exception:
+        # Roll the half-built organisation back so the user can retry cleanly.
+        try:
+            with admin_engine.connect() as conn:
+                with conn.begin():
+                    conn.execute(text("DELETE FROM workspace_memberships WHERE workspace_id IN "
+                                      "(SELECT id FROM workspaces WHERE organization_id=:o)"), {"o": org_id})
+                    conn.execute(text("DELETE FROM workspaces WHERE organization_id=:o"), {"o": org_id})
+                    conn.execute(text("DELETE FROM org_memberships WHERE org_id=:o"), {"o": org_id})
+                    conn.execute(text("UPDATE domain_verification_records SET org_id=:pre WHERE org_id=:o AND domain=:d"),
+                                 {"pre": pre_id, "o": org_id, "d": domain})
+                    if cur and cur["org_id"]:
+                        conn.execute(text("UPDATE users SET org_id=:old WHERE id=:u"),
+                                     {"old": cur["org_id"], "u": user_id})
+                    conn.execute(text("DELETE FROM organizations WHERE id=:o"), {"o": org_id})
+        except Exception:
+            logger.error("Could not roll back organisation %s", org_id, exc_info=True)
+        raise
 
     log_activity(user_id, org_id, "Organization Created",
                  {"org_name": org_name, "domain": domain})
@@ -959,82 +998,64 @@ def revoke_user_tokens(user_id: int) -> int:
 
 # ─── Admin Transfer ───────────────────────────────────────────────────────────
 
+def _set_member_role(conn, org_id: int, user_id: int, role: str, now: str) -> None:
+    """Keep users.role, org_memberships and the org workspace membership in step."""
+    conn.execute(text("UPDATE users SET role=:r WHERE id=:u AND org_id=:o"),
+                 {"r": role, "u": user_id, "o": org_id})
+    conn.execute(text("UPDATE org_memberships SET role=:r, updated_at=:n WHERE org_id=:o AND user_id=:u"),
+                 {"r": role, "u": user_id, "o": org_id, "n": now})
+    conn.execute(text("""
+        UPDATE workspace_memberships SET role=:r, updated_at=:n
+        WHERE user_id=:u AND workspace_id IN
+              (SELECT id FROM workspaces WHERE organization_id=:o AND type='organization')
+    """), {"r": role, "u": user_id, "o": org_id, "n": now})
+
+
 def transfer_admin(org_id: int, current_admin_id: int, new_admin_email: str) -> dict:
     """
     Atomically transfer org admin role.
-    Current admin → employee, target user → admin.
+    Current admin -> employee, target user -> admin.
     """
     new_admin_email = new_admin_email.lower().strip()
     now = datetime.now(timezone.utc).isoformat()
 
     with admin_engine.connect() as conn:
-        # Verify current admin
         current = conn.execute(text(
-            "SELECT email FROM users WHERE id=:uid AND is_active=1"
-        ), {"uid": current_admin_id}).mappings().first()
+            "SELECT email, role FROM users WHERE id=:uid AND is_active=1 AND org_id=:oid"
+        ), {"uid": current_admin_id, "oid": org_id}).mappings().first()
         if not current:
             raise HTTPException(status_code=404, detail="Current admin not found.")
-
-        # Verify org membership
-        cm = conn.execute(text("""
-            SELECT role FROM org_memberships WHERE org_id=:oid AND user_id=:uid AND status='active'
-        """), {"oid": org_id, "uid": current_admin_id}).mappings().first()
-        if not cm or cm["role"] not in ("admin", "owner"):
+        if current["role"] not in ("admin", "owner"):
             raise HTTPException(status_code=403, detail="You are not the administrator of this organization.")
 
-        # Find target
         target = conn.execute(text(
-            "SELECT id, email, email_verified FROM users WHERE email=:email AND is_active=1"
-        ), {"email": new_admin_email}).mappings().first()
+            "SELECT id, email FROM users WHERE email=:email AND is_active=1 AND org_id=:oid"
+        ), {"email": new_admin_email, "oid": org_id}).mappings().first()
         if not target:
-            raise HTTPException(status_code=404, detail="Target user not found.")
+            raise HTTPException(status_code=404,
+                                detail="No active member of this organization has that email.")
+        if target["id"] == current_admin_id:
+            raise HTTPException(status_code=400, detail="You are already the administrator.")
 
         tm = conn.execute(text("""
-            SELECT role, status FROM org_memberships
-            WHERE org_id=:oid AND user_id=:uid
+            SELECT status FROM org_memberships WHERE org_id=:oid AND user_id=:uid
         """), {"oid": org_id, "uid": target["id"]}).mappings().first()
-        if not tm or tm["status"] != "active":
+        if tm and tm["status"] != "active":
             raise HTTPException(status_code=400,
                                 detail="Target user is not an active member of this organization.")
 
-        ws = conn.execute(text(
-            "SELECT id FROM workspaces WHERE organization_id=:oid AND type='organization'"
-        ), {"oid": org_id}).mappings().first()
-        ws_id = ws["id"] if ws else None
-
+        conn.rollback()   # end the read-only autobegun transaction before starting the write one
         with conn.begin():
-            # Demote current admin
-            conn.execute(text("""
-                UPDATE org_memberships SET role='employee', updated_at=:now
-                WHERE org_id=:oid AND user_id=:uid
-            """), {"oid": org_id, "uid": current_admin_id, "now": now})
-            if ws_id:
-                conn.execute(text("""
-                    UPDATE workspace_memberships SET role='employee', updated_at=:now
-                    WHERE workspace_id=:ws AND user_id=:uid
-                """), {"ws": ws_id, "uid": current_admin_id, "now": now})
+            _set_member_role(conn, org_id, current_admin_id, "employee", now)
+            _set_member_role(conn, org_id, target["id"], "admin", now)
+            # Record the new admin when the column exists (checked, not try/except:
+            # a failed statement would abort the whole Postgres transaction).
+            from sqlalchemy import inspect as _sa_inspect
+            cols = {c["name"] for c in _sa_inspect(conn).get_columns("organizations")}
+            if "admin_user_id" in cols:
+                conn.execute(text("UPDATE organizations SET admin_user_id=:uid WHERE id=:oid"),
+                             {"uid": target["id"], "oid": org_id})
 
-            # Promote new admin
-            conn.execute(text("""
-                UPDATE org_memberships SET role='admin', updated_at=:now
-                WHERE org_id=:oid AND user_id=:uid
-            """), {"oid": org_id, "uid": target["id"], "now": now})
-            if ws_id:
-                conn.execute(text("""
-                    UPDATE workspace_memberships SET role='admin', updated_at=:now
-                    WHERE workspace_id=:ws AND user_id=:uid
-                """), {"ws": ws_id, "uid": target["id"], "now": now})
-
-            # Update org admin_user_id if the column exists
-            try:
-                conn.execute(text(
-                    "UPDATE organizations SET admin_user_id=:uid WHERE id=:oid"
-                ), {"uid": target["id"], "oid": org_id})
-            except Exception:
-                pass
-
-    # Invalidate old admin's sessions immediately so they cannot continue
-    # acting as administrator using an existing refresh token (spec §7).
     revoked = revoke_user_tokens(current_admin_id)
     logger.info(
         "[Auth] Admin transfer org=%s: revoked %d refresh token(s) for outgoing admin %s",
@@ -1142,12 +1163,21 @@ def get_user_by_email_global(email: str) -> Optional[dict]:
     return dict(row) if row else None
 
 
-def list_org_users(org_id: int) -> list[dict]:
+def _get_user_any(email: str) -> Optional[dict]:
+    """Like get_user_by_email_global but also finds deactivated accounts."""
+    with admin_engine.connect() as conn:
+        row = conn.execute(text("SELECT id, is_active FROM users WHERE email = :e LIMIT 1"),
+                           {"e": email.lower().strip()}).mappings().first()
+    return dict(row) if row else None
+
+
+def list_org_users(org_id: int, include_inactive: bool = False) -> list[dict]:
     with admin_engine.connect() as conn:
         rows = conn.execute(
             text("SELECT id, org_id, email, display_name, role, is_active, is_superuser, "
                  "last_login_at, created_at FROM users "
-                 "WHERE org_id = :org_id ORDER BY created_at DESC"),
+                 "WHERE org_id = :org_id" + ("" if include_inactive else " AND is_active = 1") +
+                 " ORDER BY created_at DESC LIMIT 1000"),
             {"org_id": org_id},
         ).mappings().all()
     return [dict(r) for r in rows]
@@ -1436,10 +1466,12 @@ def create_invite(org_id: int, email: str, role: str, invited_by: int) -> str:
     
     with admin_engine.connect() as conn:
         # Check if user already exists (globally)
-        if get_user_by_email_global(email):
+        existing_user = get_user_by_email_global(email)
+        if existing_user and existing_user.get("is_active", 1):
             raise HTTPException(
-                status_code=400, 
-                detail="An account with this email already exists. Please use another email to register."
+                status_code=400,
+                detail="This email already has a Vela account, so it can't be invited. "
+                       "Ask them to sign in, or invite a different email."
             )
 
         # Check if active invite already exists (unused and not expired)
@@ -1495,11 +1527,25 @@ def accept_invite(raw_token: str, password: str,
 
     try:
         # The invitation arrived by email, so the address is already proven to belong to this person.
-        create_user(
-            org_id=invite["org_id"], email=invite["email"],
-            password=password, role=invite["role"],
-            display_name=display_name, email_verified=True,
-        )
+        old = _get_user_any(invite["email"])
+        if old and not old.get("is_active", 1):
+            # A previously removed member is being invited back: reactivate, don't duplicate.
+            user_id = old["id"]
+            with admin_engine.connect() as conn:
+                with conn.begin():
+                    conn.execute(text(
+                        "UPDATE users SET org_id=:o, role=:r, is_active=1, email_verified=1, "
+                        "password_hash=:h WHERE id=:u"),
+                        {"o": invite["org_id"], "r": invite["role"],
+                         "h": hash_password(password), "u": user_id})
+        else:
+            created = create_user(
+                org_id=invite["org_id"], email=invite["email"],
+                password=password, role=invite["role"],
+                display_name=display_name, email_verified=True,
+            )
+            user_id = created["id"]
+        add_user_to_org_workspace(user_id, invite["org_id"], role=invite["role"])
     except Exception:
         # Anything that stops the account being created gives the invite back.
         with admin_engine.connect() as conn:
@@ -1575,88 +1621,88 @@ def revoke_invite(org_id: int, email: str) -> bool:
         with conn.begin():
             result = conn.execute(
                 text("DELETE FROM invite_tokens WHERE org_id = :org_id AND email = :email AND used = 0"),
-                {"org_id": org_id, "email": email}
+                {"org_id": org_id, "email": (email or "").lower().strip()}
             )
             return result.rowcount > 0
 
 
 def remove_user(org_id: int, target_email: str, requester_role: str, requester_email: str) -> bool:
     """
-    Remove a user from the organization.
-    Only owners and admins can remove users. Owners cannot be removed.
+    Remove a member from the organisation (soft removal: the account is
+    deactivated and detached from the org's workspace; history is kept).
+    Owners can remove anyone except themselves; admins can remove only non-admins.
     """
-    if requester_role not in ["owner", "admin"]:
-        raise ValueError("Requires 'owner' or 'admin' role to remove users.")
-    if target_email == requester_email:
-        raise ValueError("Cannot remove yourself.")
-        
+    if requester_role not in ("owner", "admin"):
+        raise HTTPException(status_code=403, detail="Requires 'owner' or 'admin' role to remove users.")
+    target_email = (target_email or "").lower().strip()
+    if target_email == (requester_email or "").lower().strip():
+        raise HTTPException(status_code=400, detail="You cannot remove yourself.")
+    now = datetime.now(timezone.utc).isoformat()
+
     with admin_engine.connect() as conn:
         with conn.begin():
             target = conn.execute(
-                text("SELECT id, role FROM users WHERE org_id = :org_id AND email = :email"),
-                {"org_id": org_id, "email": target_email}
-            ).fetchone()
-            
+                text("SELECT id, role FROM users WHERE org_id = :o AND email = :e AND is_active = 1"),
+                {"o": org_id, "e": target_email},
+            ).mappings().first()
             if not target:
-                raise ValueError("Target user not found.")
-                
-            # Extract fields securely
-            target_role = target[1] if hasattr(target, '_mapping') else list(target)[1]
-            
-            if target_role == "owner":
-                raise ValueError("Cannot remove the organization owner. The owner must hand over ownership first.")
-                
-            conn.execute(
-                text("DELETE FROM users WHERE org_id = :org_id AND email = :email"),
-                {"org_id": org_id, "email": target_email}
-            )
-            return True
+                raise HTTPException(status_code=404, detail="That member was not found in this organization.")
+            if target["role"] == "owner":
+                raise HTTPException(status_code=403,
+                                    detail="Cannot remove the organization owner. The owner must hand over ownership first.")
+            if target["role"] == "admin" and requester_role != "owner":
+                raise HTTPException(status_code=403, detail="Only the owner can remove an administrator.")
+            uid = target["id"]
+            conn.execute(text("UPDATE users SET is_active=0 WHERE id=:u"), {"u": uid})
+            conn.execute(text("DELETE FROM refresh_tokens WHERE user_id=:u"), {"u": uid})
+            conn.execute(text("UPDATE org_memberships SET status='inactive', updated_at=:n "
+                              "WHERE org_id=:o AND user_id=:u"), {"n": now, "o": org_id, "u": uid})
+            conn.execute(text("""
+                UPDATE workspace_memberships SET status='inactive', updated_at=:n
+                WHERE user_id=:u AND workspace_id IN
+                      (SELECT id FROM workspaces WHERE organization_id=:o)
+            """), {"n": now, "o": org_id, "u": uid})
+    log_activity(None, org_id, "Member Removed", {"email": target_email, "by": requester_email})
+    return True
 
 
 def change_user_role(org_id: int, target_email: str, new_role: str, requester_email: str, requester_role: str) -> bool:
     """
-    Change a user's role. If the new role is 'owner', the requester must be an owner,
-    and the requester will be demoted to 'admin' (Ownership Handover).
+    Change a member's role.
+    - Only the owner can make someone admin or owner, or change an admin/owner's role.
+    - Making someone owner is a handover: the requester becomes admin.
     """
-    if requester_role not in ["owner", "admin"]:
-        raise ValueError("Requires 'owner' or 'admin' role to change roles.")
-        
+    if requester_role not in ("owner", "admin"):
+        raise HTTPException(status_code=403, detail="Requires 'owner' or 'admin' role to change roles.")
     if new_role not in ROLES:
-        raise ValueError(f"Invalid role '{new_role}'. Must be one of {ROLES}.")
-        
-    if new_role == "owner" and requester_role != "owner":
-        raise ValueError("Only an existing owner can hand over ownership.")
-        
+        raise HTTPException(status_code=400, detail=f"Invalid role '{new_role}'.")
+    if new_role in ("owner", "admin") and requester_role != "owner":
+        raise HTTPException(status_code=403, detail="Only the owner can grant the admin or owner role.")
+    target_email = (target_email or "").lower().strip()
+    requester_email = (requester_email or "").lower().strip()
+    now = datetime.now(timezone.utc).isoformat()
+
     with admin_engine.connect() as conn:
         with conn.begin():
             target = conn.execute(
-                text("SELECT id, role FROM users WHERE org_id = :org_id AND email = :email"),
-                {"org_id": org_id, "email": target_email}
-            ).fetchone()
-            
+                text("SELECT id, role FROM users WHERE org_id=:o AND email=:e AND is_active=1"),
+                {"o": org_id, "e": target_email},
+            ).mappings().first()
             if not target:
-                raise ValueError("Target user not found.")
-                
-            # Using index 1 for role 
-            target_role = target[1] if hasattr(target, '_mapping') else list(target)[1]
-            
-            if target_role == "owner" and new_role != "owner":
-                # Forcing an owner demotion without handover
-                raise ValueError("Cannot demote the organization owner. The owner must hand over ownership to someone else explicitly.")
-                
-            if new_role == "owner":
-                # Ownership Handover: Demote requester to 'admin' and promote target to 'owner'
-                if requester_email != target_email:
-                    conn.execute(
-                        text("UPDATE users SET role = 'admin' WHERE org_id = :o AND email = :e"),
-                        {"o": org_id, "e": requester_email}
-                    )
-            
-            conn.execute(
-                text("UPDATE users SET role = :new_role WHERE org_id = :org_id AND email = :email"),
-                {"new_role": new_role, "org_id": org_id, "email": target_email}
-            )
-            return True
+                raise HTTPException(status_code=404, detail="That member was not found in this organization.")
+            if target["role"] in ("owner", "admin") and requester_role != "owner" and target_email != requester_email:
+                raise HTTPException(status_code=403, detail="Only the owner can change an administrator's role.")
+            if target["role"] == "owner" and new_role != "owner":
+                raise HTTPException(status_code=400,
+                                    detail="Cannot demote the organization owner. Hand over ownership to someone else instead.")
+            if new_role == "owner" and requester_email != target_email:
+                me = conn.execute(text("SELECT id FROM users WHERE org_id=:o AND email=:e"),
+                                  {"o": org_id, "e": requester_email}).mappings().first()
+                if me:
+                    _set_member_role(conn, org_id, me["id"], "admin", now)
+            _set_member_role(conn, org_id, target["id"], new_role, now)
+    log_activity(None, org_id, "Role Changed", {"email": target_email, "role": new_role, "by": requester_email})
+    return True
 
 
 # ─── Password Reset ───────────────────────────────────────────────────────────
@@ -1834,6 +1880,18 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
     user    = get_user_by_id(int(payload["sub"]))
     if not user or not user["is_active"]:
         raise HTTPException(status_code=401, detail="User not found or deactivated.")
+    # Carry the active workspace only if the user still has an active membership in it.
+    ws_id = payload.get("workspace_id")
+    if ws_id is not None:
+        try:
+            with admin_engine.connect() as conn:
+                ok = conn.execute(text(
+                    "SELECT 1 FROM workspace_memberships WHERE workspace_id=:w AND user_id=:u AND status='active'"),
+                    {"w": int(ws_id), "u": user["id"]}).fetchone()
+            if ok:
+                user["workspace_id"] = int(ws_id)
+        except Exception:
+            pass
     return user
 
 

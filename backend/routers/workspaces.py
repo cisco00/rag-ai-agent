@@ -106,10 +106,12 @@ async def switch_workspace(
         if not ws:
             raise HTTPException(status_code=404, detail="Workspace not found.")
 
+        # org_id / role must match what the server will enforce (the users table),
+        # not a value derived from the workspace membership.
         new_token = auth_module._make_access_token(
             user_id=user["id"],
-            org_id=ws.get("organization_id") or user.get("org_id"),
-            role=membership["role"],
+            org_id=user.get("org_id"),
+            role=user.get("role"),
             is_superuser=user.get("is_superuser", 0),
             workspace_id=body.workspace_id,
         )
@@ -153,16 +155,16 @@ async def initiate_domain_verification(
     /workspaces/org/verify-domain to confirm.
     Returns the token string to publish.
     """
-    # Use a temporary org_id of 0 for pre-creation verification
+    # Before the org exists the record is private to this user (org_id = -user_id).
     try:
-        token = auth_module.initiate_domain_verification(0, body.domain)
+        token = auth_module.initiate_domain_verification(-int(user["id"]), body.domain)
         return {
-            "domain": body.domain.lower().strip(),
-            "txt_record_name": f"_vela-verify.{body.domain.lower().strip()}",
+            "domain": body.domain.lower().strip().rstrip("."),
+            "txt_record_name": f"_vela-verify.{body.domain.lower().strip().rstrip('.')}",
             "txt_record_value": token,
             "instructions": (
                 f"Add a TXT record to your DNS:\n"
-                f"  Name:  _vela-verify.{body.domain.lower().strip()}\n"
+                f"  Name:  _vela-verify.{body.domain.lower().strip().rstrip('.')}\n"
                 f"  Value: {token}\n"
                 f"DNS changes can take up to 48 hours to propagate. "
                 f"This token expires in 7 days."
@@ -188,7 +190,7 @@ async def verify_domain(
     Returns {verified: true/false}.
     """
     try:
-        ok = auth_module.check_domain_verification(0, body.domain)
+        ok = auth_module.check_domain_verification(-int(user["id"]), body.domain)
         return {"verified": ok, "domain": body.domain.lower().strip()}
     except HTTPException:
         raise
@@ -239,6 +241,8 @@ async def list_org_members(
     try:
         members = auth_module.list_org_users(org_id)
         return members
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(f"list_org_members failed: {exc}")
         raise HTTPException(status_code=500, detail=str(exc))
@@ -260,9 +264,10 @@ async def invite_org_member(
     if not org_id:
         raise HTTPException(status_code=400, detail="You are not part of an organisation.")
 
-    # Role must be employee (not admin — can't invite admins)
+    # Admins can't be invited; reject unknown roles instead of silently changing them.
     if body.role not in ("employee", "analyst", "viewer"):
-        body.role = "employee"
+        raise HTTPException(status_code=400,
+                            detail="Role must be one of: employee, analyst, viewer.")
 
     try:
         import email_service
